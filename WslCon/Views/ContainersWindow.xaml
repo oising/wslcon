@@ -1,0 +1,37 @@
+<Window xmlns="https://nexer.dev/ui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:WslCon.ViewModels"
+        x:Class="WslCon.Views.ContainersWindow"
+        x:DataType="vm:ContainersViewModel"
+        Title="Containers" Width="80" Height="23" Centered="True">
+  <Window.Layout>
+    <AnchorLayout />
+  </Window.Layout>
+  <Window.StatusBar>
+    <StatusBar Text="Enter: logs">
+      <StatusKey Key="F10" Text="Menu" Command="Menu" />
+      <StatusKey Key="Ctrl+R" Text="Refresh" Command="Refresh" />
+      <StatusKey Key="F6" Text="Next" Command="WindowNext" />
+      <StatusKey Key="Alt+X" Text="Exit" Command="Exit" />
+    </StatusBar>
+  </Window.StatusBar>
+
+  <Label x:Name="HeaderLabel" X="0" Y="0" Text="{Binding Header}" ColorKey="tlabel.highlighted"
+         AnchorLayout.Anchor="Left, Top" />
+  <List x:Name="ContainerList" X="0" Y="1" Width="78" Height="14"
+        ItemsSource="{Binding Containers}" DisplayMemberBinding="{Binding Display}"
+        SelectedItem="{Binding Selected}" ItemActivated="OnItemActivated"
+        AnchorLayout.Anchor="All" />
+
+  <Button x:Name="StartButton" Text="&amp;Start" X="0" Y="15" Command="{Binding StartCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="StopButton" Text="S&amp;top" X="9" Y="15" Command="{Binding StopCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="RestartButton" Text="&amp;Restart" X="17" Y="15" Command="{Binding RestartCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="KillButton" Text="&amp;Kill" X="28" Y="15" Command="{Binding KillCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="RemoveButton" Text="Re&amp;move" X="36" Y="15" Command="{Binding RemoveCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="LogsButton" Text="&amp;Logs" X="46" Y="15" Command="{Binding LogsCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="InspectButton" Text="&amp;Inspect" X="54" Y="15" Command="{Binding InspectCommand}" AnchorLayout.Anchor="Left, Bottom" />
+
+  <CheckBox x:Name="AutoRefreshBox" X="0" Y="19" Text="Aut&amp;o-refresh" Checked="{Binding AutoRefresh}" AnchorLayout.Anchor="Left, Bottom" />
+  <CheckBox x:Name="ShowAllBox" X="20" Y="19" Text="&amp;All containers" Checked="{Binding ShowAll}" AnchorLayout.Anchor="Left, Bottom" />
+  <Label x:Name="StatusLabel" X="0" Y="20" Width="78" Text="{Binding Status}" AnchorLayout.Anchor="Left, Right, Bottom" />
+</Window>

@@ -1,0 +1,141 @@
+using WslCon.Services;
+
+namespace WslCon.Tests;
+
+/// <summary>In-memory wslc used by the UI tests; records every mutating call.</summary>
+internal sealed class FakeWslcClient : IWslcClient
+{
+    public List<ContainerInfo> Containers { get; } =
+    [
+        new("aaa111", "web", "nginx:latest", "nginx", "running", "Up 5 minutes", "", ""),
+        new("bbb222", "db", "postgres:16", "postgres", "exited", "Exited (0) 1 hour ago", "", ""),
+    ];
+
+    public List<ImageInfo> Images { get; } =
+    [
+        new("img1", "nginx", "latest", "60MB", "2 weeks ago", "1"),
+        new("img2", "postgres", "16", "150MB", "3 weeks ago", "1"),
+    ];
+
+    public List<string> Calls { get; } = [];
+
+    public List<string> LogLines { get; } = ["hello", "world"];
+
+    public List<NetworkInfo> Networks { get; } =
+    [
+        new("net1", "bridge", "bridge", "local", "false", "false", ""),
+        new("net2", "appnet", "bridge", "local", "false", "false", ""),
+    ];
+
+    public List<VolumeInfo> Volumes { get; } =
+    [
+        new("data", "guest", "local", "/var/lib/docker/volumes/data/_data"),
+    ];
+
+    public Task<IReadOnlyList<NetworkInfo>> ListNetworksAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<NetworkInfo>>([.. Networks]);
+
+    public Task CreateNetworkAsync(string name, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"network create {name}");
+        Networks.Add(new NetworkInfo("net" + (Networks.Count + 1), name, "bridge", "local", "false", "false", ""));
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveNetworkAsync(string network, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"network rm {network}");
+        Networks.RemoveAll(n => n.Name == network);
+        return Task.CompletedTask;
+    }
+
+    public Task<string> InspectNetworkAsync(string network, CancellationToken cancellationToken = default) =>
+        Task.FromResult($$$"""[{"Name":"{{{network}}}","Driver":"bridge"}]""");
+
+    public Task PruneNetworksAsync(CancellationToken cancellationToken = default)
+    {
+        Calls.Add("network prune");
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<VolumeInfo>> ListVolumesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<VolumeInfo>>([.. Volumes]);
+
+    public Task CreateVolumeAsync(string name, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"volume create '{name}'");
+        Volumes.Add(new VolumeInfo(name.Length == 0 ? "generated123" : name, "guest", "local", ""));
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveVolumeAsync(string volume, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"volume rm {volume}");
+        Volumes.RemoveAll(v => v.Name == volume);
+        return Task.CompletedTask;
+    }
+
+    public Task<string> InspectVolumeAsync(string volume, CancellationToken cancellationToken = default) =>
+        Task.FromResult($$$"""[{"Name":"{{{volume}}}","Driver":"guest"}]""");
+
+    public Task PruneVolumesAsync(CancellationToken cancellationToken = default)
+    {
+        Calls.Add("volume prune");
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ContainerInfo>>(all ? [.. Containers] : [.. Containers.Where(c => c.IsRunning)]);
+
+    public Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ImageInfo>>([.. Images]);
+
+    public Task StartAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "start", "running");
+
+    public Task StopAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "stop", "exited");
+
+    public Task RestartAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "restart", "running");
+
+    public Task KillAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "kill", "exited");
+
+    public Task RemoveContainerAsync(string containerId, bool force, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"remove {containerId} force={force}");
+        Containers.RemoveAll(c => c.Id == containerId);
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<string>> LogsAsync(string containerId, int tail, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>([.. LogLines]);
+
+    public Task<string> InspectAsync(string objectId, CancellationToken cancellationToken = default) =>
+        Task.FromResult($$$"""[{"Id":"{{{objectId}}}","State":{"Status":"running"}}]""");
+
+    public Task PullAsync(string image, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"pull {image}");
+        Images.Add(new ImageInfo("img3", image.Split(':')[0], "latest", "5MB", "now", "0"));
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"rmi {image}");
+        Images.RemoveAll(i => i.Reference == image);
+        return Task.CompletedTask;
+    }
+
+    public Task<string> InfoJsonAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult("""{"Client":{"Version":"3.0.5.0"},"Server":{"Sessions":[{"ID":1,"Name":"s1"}]}}""");
+
+    public Task<string> VersionJsonAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult("""{"Client":{"Version":"3.0.5.0"}}""");
+
+    private Task SetState(string id, string verb, string state)
+    {
+        Calls.Add($"{verb} {id}");
+        var i = Containers.FindIndex(c => c.Id == id);
+        Containers[i] = Containers[i] with { State = state, Status = state == "running" ? "Up 1 second" : "Exited (0) now" };
+        return Task.CompletedTask;
+    }
+}

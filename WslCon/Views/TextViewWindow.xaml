@@ -1,0 +1,26 @@
+<Window xmlns="https://nexer.dev/ui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:WslCon.ViewModels"
+        x:Class="WslCon.Views.TextViewWindow"
+        x:DataType="vm:TextViewModel"
+        Title="{Binding Title}" Width="80" Height="23" Centered="True">
+  <Window.Layout>
+    <AnchorLayout />
+  </Window.Layout>
+  <Window.StatusBar>
+    <StatusBar Text="Arrows/PgUp/PgDn scroll">
+      <StatusKey Key="F10" Text="Menu" Command="Menu" />
+      <StatusKey Key="Ctrl+R" Text="Refresh" Command="Refresh" />
+      <StatusKey Key="Ctrl+W" Text="Close" Command="WindowClose" />
+    </StatusBar>
+  </Window.StatusBar>
+
+  <List x:Name="LineList" X="0" Y="0" Width="78" Height="18"
+        ItemsSource="{Binding Lines}" SelectedIndex="{Binding SelectedIndex}"
+        AnchorLayout.Anchor="All" />
+
+  <Button x:Name="RefreshButton" Text="&amp;Refresh" X="0" Y="18" Command="{Binding RefreshCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <CheckBox x:Name="FollowBox" X="14" Y="18" Text="Follo&amp;w" Checked="{Binding Follow}"
+            Visible="{Binding CanFollow}" AnchorLayout.Anchor="Left, Bottom" />
+  <Label x:Name="StatusLabel" X="0" Y="20" Width="78" Text="{Binding Status}" AnchorLayout.Anchor="Left, Right, Bottom" />
+</Window>

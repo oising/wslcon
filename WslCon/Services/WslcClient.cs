@@ -1,0 +1,224 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+
+namespace WslCon.Services;
+
+/// <summary>Runs the <c>wslc</c> executable and parses its JSON output.</summary>
+public sealed class WslcClient(string executable = "wslc", string? session = null) : IWslcClient
+{
+    public async Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default)
+    {
+        string[] args = all ? ["list", "--all", "--no-trunc", "--format", "json"] : ["list", "--no-trunc", "--format", "json"];
+        var result = await RunCheckedAsync(args, cancellationToken).ConfigureAwait(false);
+        return ParseContainers(result.StandardOutput);
+    }
+
+    public async Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RunCheckedAsync(["images", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return ParseImages(result.StandardOutput);
+    }
+
+    public Task StartAsync(string containerId, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["start", containerId], cancellationToken);
+
+    public Task StopAsync(string containerId, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["stop", containerId], cancellationToken);
+
+    public Task RestartAsync(string containerId, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["restart", containerId], cancellationToken);
+
+    public Task KillAsync(string containerId, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["kill", containerId], cancellationToken);
+
+    public Task RemoveContainerAsync(string containerId, bool force, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(force ? ["remove", "--force", containerId] : ["remove", containerId], cancellationToken);
+
+    public async Task<IReadOnlyList<string>> LogsAsync(string containerId, int tail, CancellationToken cancellationToken = default)
+    {
+        var tailText = tail.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var result = await RunCheckedAsync(["logs", "--tail", tailText, containerId], cancellationToken).ConfigureAwait(false);
+        return result.CombinedLines;
+    }
+
+    public async Task<string> InspectAsync(string objectId, CancellationToken cancellationToken = default) =>
+        (await RunCheckedAsync(["inspect", objectId], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
+    public Task PullAsync(string image, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["pull", "--quiet", image], cancellationToken);
+
+    public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(force ? ["rmi", "--force", image] : ["rmi", image], cancellationToken);
+
+    public async Task<IReadOnlyList<NetworkInfo>> ListNetworksAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RunCheckedAsync(["network", "list", "--no-trunc", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return ParseNetworks(result.StandardOutput);
+    }
+
+    public Task CreateNetworkAsync(string name, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["network", "create", name], cancellationToken);
+
+    public Task RemoveNetworkAsync(string network, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["network", "remove", network], cancellationToken);
+
+    public async Task<string> InspectNetworkAsync(string network, CancellationToken cancellationToken = default) =>
+        (await RunCheckedAsync(["network", "inspect", network], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
+    public Task PruneNetworksAsync(CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["network", "prune", "--force"], cancellationToken);
+
+    public async Task<IReadOnlyList<VolumeInfo>> ListVolumesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await RunCheckedAsync(["volume", "list", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return ParseVolumes(result.StandardOutput);
+    }
+
+    public Task CreateVolumeAsync(string name, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(name.Length == 0 ? ["volume", "create"] : ["volume", "create", name], cancellationToken);
+
+    public Task RemoveVolumeAsync(string volume, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["volume", "remove", volume], cancellationToken);
+
+    public async Task<string> InspectVolumeAsync(string volume, CancellationToken cancellationToken = default) =>
+        (await RunCheckedAsync(["volume", "inspect", volume], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
+    public Task PruneVolumesAsync(CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["volume", "prune", "--force"], cancellationToken);
+
+    public async Task<string> InfoJsonAsync(CancellationToken cancellationToken = default) =>
+        (await RunCheckedAsync(["info", "--format", "json"], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
+    public async Task<string> VersionJsonAsync(CancellationToken cancellationToken = default) =>
+        (await RunCheckedAsync(["version", "--format", "json"], cancellationToken).ConfigureAwait(false)).StandardOutput;
+
+    public async Task<WslcResult> RunAsync(IEnumerable<string> arguments, CancellationToken cancellationToken = default)
+    {
+        var psi = new ProcessStartInfo(executable)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        if (session is not null)
+        {
+            psi.ArgumentList.Add("--session");
+            psi.ArgumentList.Add(session);
+        }
+
+        foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+
+        using var process = new Process { StartInfo = psi };
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var combined = new List<string>();
+        process.OutputDataReceived += (_, e) =>
+        {
+            if (e.Data is null) return;
+            lock (combined) { stdout.AppendLine(e.Data); combined.Add(e.Data); }
+        };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is null) return;
+            lock (combined) { stderr.AppendLine(e.Data); combined.Add(e.Data); }
+        };
+
+        try
+        {
+            process.Start();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new WslcException($"Cannot run '{executable}': {ex.Message}", -1);
+        }
+
+        process.StandardInput.Close();
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
+
+        lock (combined)
+        {
+            return new WslcResult(process.ExitCode, stdout.ToString(), stderr.ToString(), [.. combined]);
+        }
+    }
+
+    private async Task<WslcResult> RunCheckedAsync(string[] arguments, CancellationToken cancellationToken)
+    {
+        var result = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            var message = FirstNonEmpty(result.StandardError, result.StandardOutput)
+                ?? $"wslc {arguments[0]} failed with exit code {result.ExitCode}";
+            throw new WslcException(message, result.ExitCode);
+        }
+
+        return result;
+    }
+
+    private static string? FirstNonEmpty(params string[] texts) =>
+        texts.SelectMany(t => t.Split('\n')).Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0);
+
+    public static IReadOnlyList<ContainerInfo> ParseContainers(string json) =>
+        ParseObjects(json, e => new ContainerInfo(
+            Str(e, "ID"), Str(e, "Names"), Str(e, "Image"), Str(e, "Command").Trim('"'), Str(e, "State"),
+            Str(e, "Status"), Str(e, "CreatedAt"), Str(e, "Ports")));
+
+    public static IReadOnlyList<ImageInfo> ParseImages(string json) =>
+        ParseObjects(json, e => new ImageInfo(
+            Str(e, "ID"), Str(e, "Repository"), Str(e, "Tag"), Str(e, "Size"), Str(e, "CreatedSince"), Str(e, "Containers")));
+
+    public static IReadOnlyList<NetworkInfo> ParseNetworks(string json) =>
+        ParseObjects(json, e => new NetworkInfo(
+            Str(e, "ID"), Str(e, "Name"), Str(e, "Driver"), Str(e, "Scope"), Str(e, "Internal"), Str(e, "IPv6"), Str(e, "CreatedAt")));
+
+    public static IReadOnlyList<VolumeInfo> ParseVolumes(string json) =>
+        ParseObjects(json, e => new VolumeInfo(Str(e, "Name"), Str(e, "Driver"), Str(e, "Scope"), Str(e, "Mountpoint")));
+
+    /// <summary>Accepts newline-delimited JSON objects or a single JSON array.</summary>
+    private static List<T> ParseObjects<T>(string json, Func<JsonElement, T> map)
+    {
+        var items = new List<T>();
+        var trimmed = json.Trim();
+        if (trimmed.Length == 0) return items;
+        if (trimmed[0] == '[')
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            items.AddRange(doc.RootElement.EnumerateArray().Select(map));
+            return items;
+        }
+
+        foreach (var line in trimmed.Split('\n'))
+        {
+            var l = line.Trim();
+            if (l.Length == 0 || l[0] != '{') continue;
+            using var doc = JsonDocument.Parse(l);
+            items.Add(map(doc.RootElement));
+        }
+
+        return items;
+    }
+
+    private static string Str(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value)
+            ? value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString() ?? "",
+                JsonValueKind.Null or JsonValueKind.Undefined => "",
+                _ => value.GetRawText(),
+            }
+            : "";
+}

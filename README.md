@@ -1,0 +1,20 @@
+# WslCon
+
+A text-mode UI for the `wslc` (WSL container) CLI, built with [Nexer](https://github.com/oising/Nexer).
+
+- **Containers**: list (running or all), start, stop, restart, kill, remove, logs (with follow), inspect
+- **Images**: list, pull, remove, inspect
+- **Networks**: list, create, remove (built-ins protected), inspect, prune
+- **Volumes**: list, create (named or generated), remove, inspect, prune
+- **System info**: `wslc info` + `wslc version`
+- Auto-refresh every 3s (toggle per window); `Ctrl+R` refreshes the active window
+
+```powershell
+dotnet run --project WslCon                      # interactive (needs a real VT terminal)
+dotnet run --project WslCon -- --session <name>  # use a specific wslc session
+dotnet run --project WslCon -- --smoke --dump    # headless render check
+dotnet test                                      # headless UI tests (fake wslc)
+```
+
+Keys: `F10` menu, `Ctrl+K` containers, `Ctrl+I` images, `Ctrl+N` networks, `Ctrl+U` volumes, `F6` next window, `Ctrl+W` close, `Alt+X` exit.
+In the containers list, `Enter` opens logs; in images, networks and volumes, `Enter` opens inspect.
