@@ -17,6 +17,7 @@ public partial class ContainersWindow : Window, IRefreshable
         InitializeComponent();
         viewModel.Ui = new NexerUiService(this);
         DataContext = viewModel;
+        UpdateTableWidth();
     }
 
     public ContainersViewModel ViewModel => (ContainersViewModel)DataContext!;
@@ -34,6 +35,18 @@ public partial class ContainersWindow : Window, IRefreshable
     {
         timer?.Dispose();
         base.OnClosed();
+    }
+
+    protected override void OnSizeChanged()
+    {
+        base.OnSizeChanged();
+        UpdateTableWidth();
+    }
+
+    // The list keeps its right-most column for the scroll bar.
+    private void UpdateTableWidth()
+    {
+        if (ContainerList is not null && DataContext is ContainersViewModel vm) vm.TableWidth = ContainerList.Width - 1;
     }
 
     private void OnItemActivated(object? sender, EventArgs e) => ViewModel.LogsCommand.Execute(null);

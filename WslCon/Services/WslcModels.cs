@@ -15,6 +15,34 @@ public sealed record ContainerInfo(
     public string DisplayName => string.IsNullOrEmpty(Names) ? Id : Names;
 }
 
+/// <summary>One row of <c>wslc stats --format json</c> (a single snapshot; values are display strings).</summary>
+public sealed record ContainerStats(
+    string Id,
+    string Name,
+    string CpuPercent,
+    string MemUsage,
+    string MemPercent,
+    string NetIO,
+    string BlockIO,
+    string Pids)
+{
+    /// <summary>The used part of "used / limit" (e.g. "17.78MiB").</summary>
+    public string MemUsed
+    {
+        get
+        {
+            var slash = MemUsage.IndexOf('/');
+            return (slash < 0 ? MemUsage : MemUsage[..slash]).Trim();
+        }
+    }
+
+    /// <summary>True if this snapshot belongs to the container (ids may be truncated on either side).</summary>
+    public bool Matches(ContainerInfo container) =>
+        Id.Length > 0 && container.Id.Length > 0
+            ? Id.StartsWith(container.Id, StringComparison.OrdinalIgnoreCase) || container.Id.StartsWith(Id, StringComparison.OrdinalIgnoreCase)
+            : Name.Length > 0 && Name == container.Names;
+}
+
 public sealed record ImageInfo(
     string Id,
     string Repository,

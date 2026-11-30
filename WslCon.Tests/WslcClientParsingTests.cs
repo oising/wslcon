@@ -50,5 +50,20 @@ public class WslcClientParsingTests
     }
 
     [Fact]
+    public void ParsesStatsJson()
+    {
+        var stats = WslcClient.ParseStats("""
+            {"BlockIO":"16.4MB / 0B","CPUPerc":"0.50%","ID":"d8bf7ce26ab97f544f4d","MemPerc":"0.06%","MemUsage":"17.78MiB / 31.04GiB","Name":"probe","NetIO":"1.04kB / 0B","PIDs":1}
+            """);
+
+        var s = Assert.Single(stats);
+        Assert.Equal("0.50%", s.CpuPercent);
+        Assert.Equal("17.78MiB", s.MemUsed);
+        Assert.Equal("1", s.Pids);
+        Assert.True(s.Matches(new ContainerInfo("d8bf7ce26ab9", "probe", "", "", "running", "", "", "")));
+        Assert.False(s.Matches(new ContainerInfo("0123", "other", "", "", "running", "", "", "")));
+    }
+
+    [Fact]
     public void EmptyOutputMeansNoItems() => Assert.Empty(WslcClient.ParseContainers("\r\n"));
 }

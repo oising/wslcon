@@ -14,6 +14,13 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         return ParseContainers(result.StandardOutput);
     }
 
+    public async Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default)
+    {
+        // wslc stats always prints a single snapshot (there is no streaming mode / --no-stream flag).
+        var result = await RunCheckedAsync(["stats", "--no-trunc", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return ParseStats(result.StandardOutput);
+    }
+
     public async Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default)
     {
         var result = await RunCheckedAsync(["images", "--format", "json"], cancellationToken).ConfigureAwait(false);
@@ -176,6 +183,11 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         ParseObjects(json, e => new ContainerInfo(
             Str(e, "ID"), Str(e, "Names"), Str(e, "Image"), Str(e, "Command").Trim('"'), Str(e, "State"),
             Str(e, "Status"), Str(e, "CreatedAt"), Str(e, "Ports")));
+
+    public static IReadOnlyList<ContainerStats> ParseStats(string json) =>
+        ParseObjects(json, e => new ContainerStats(
+            Str(e, "ID"), Str(e, "Name"), Str(e, "CPUPerc"), Str(e, "MemUsage"), Str(e, "MemPerc"),
+            Str(e, "NetIO"), Str(e, "BlockIO"), Str(e, "PIDs")));
 
     public static IReadOnlyList<ImageInfo> ParseImages(string json) =>
         ParseObjects(json, e => new ImageInfo(

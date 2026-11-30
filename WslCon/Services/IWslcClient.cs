@@ -5,6 +5,9 @@ public interface IWslcClient
 {
     Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default);
 
+    /// <summary>One resource-usage snapshot for the running containers.</summary>
+    Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default);
 
     Task StartAsync(string containerId, CancellationToken cancellationToken = default);
@@ -57,6 +60,9 @@ public sealed class NullWslcClient : IWslcClient
 
     public Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ContainerInfo>>([]);
+
+    public Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ContainerStats>>([]);
 
     public Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ImageInfo>>([]);

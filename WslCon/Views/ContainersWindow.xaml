@@ -16,8 +16,8 @@
     </StatusBar>
   </Window.StatusBar>
 
-  <Label x:Name="HeaderLabel" X="0" Y="0" Text="{Binding Header}" ColorKey="tlabel.highlighted"
-         AnchorLayout.Anchor="Left, Top" />
+  <Label x:Name="HeaderLabel" X="0" Y="0" Width="78" Text="{Binding Header}" ColorKey="tlabel.highlighted"
+         AnchorLayout.Anchor="Left, Right, Top" />
   <List x:Name="ContainerList" X="0" Y="1" Width="78" Height="14"
         ItemsSource="{Binding Containers}" DisplayMemberBinding="{Binding Display}"
         SelectedItem="{Binding Selected}" ItemActivated="OnItemActivated"

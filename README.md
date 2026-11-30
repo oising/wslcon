@@ -3,6 +3,10 @@
 A text-mode UI for the `wslc` (WSL container) CLI, built with [Nexer](https://github.com/oising/Nexer).
 
 - **Containers**: list (running or all), start, stop, restart, kill, remove, logs (with follow), inspect
+  - Live CPU % and memory usage for running containers (`wslc stats`, refreshed with the list; `-` when stopped or
+    when stats are unavailable), plus published ports
+  - The table is responsive: columns re-flow when the window is resized/zoomed, spare width goes to NAME, IMAGE and
+    PORTS, and on narrow windows CONTAINER ID, PORTS, STATUS, MEM and CPU % are dropped in that order
 - **Images**: list, pull, remove, inspect
 - **Networks**: list, create, remove (built-ins protected), inspect, prune
 - **Volumes**: list, create (named or generated), remove, inspect, prune

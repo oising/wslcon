@@ -7,7 +7,7 @@ internal sealed class FakeWslcClient : IWslcClient
 {
     public List<ContainerInfo> Containers { get; } =
     [
-        new("aaa111", "web", "nginx:latest", "nginx", "running", "Up 5 minutes", "", ""),
+        new("aaa111", "web", "nginx:latest", "nginx", "running", "Up 5 minutes", "", "127.0.0.1:8080->80/tcp"),
         new("bbb222", "db", "postgres:16", "postgres", "exited", "Exited (0) 1 hour ago", "", ""),
     ];
 
@@ -86,6 +86,19 @@ internal sealed class FakeWslcClient : IWslcClient
 
     public Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ContainerInfo>>(all ? [.. Containers] : [.. Containers.Where(c => c.IsRunning)]);
+
+    public List<ContainerStats> Stats { get; } =
+    [
+        new("aaa111", "web", "1.25%", "17.78MiB / 31.04GiB", "0.06%", "1kB / 0B", "0B / 0B", "3"),
+    ];
+
+    /// <summary>When set, <see cref="StatsAsync"/> throws it (simulates an unsupported or failing <c>wslc stats</c>).</summary>
+    public Exception? StatsError { get; set; }
+
+    public Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default) =>
+        StatsError is { } error
+            ? Task.FromException<IReadOnlyList<ContainerStats>>(error)
+            : Task.FromResult<IReadOnlyList<ContainerStats>>([.. Stats]);
 
     public Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ImageInfo>>([.. Images]);
