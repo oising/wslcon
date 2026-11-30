@@ -5,7 +5,7 @@ namespace WslCon.ViewModels;
 
 public sealed class ImageRow(ImageInfo info) : ObservableObject
 {
-    public static readonly string Header = Format("REPOSITORY", "TAG", "IMAGE ID", "SIZE", "CREATED");
+    public static readonly string Header = Format("REPOSITORY", "TAG", "IMAGE ID", "SIZE", "CREATED", "CTRS");
 
     private ImageInfo info = info;
 
@@ -18,11 +18,11 @@ public sealed class ImageRow(ImageInfo info) : ObservableObject
         }
     }
 
-    public string Display => Format(info.Repository, info.Tag, info.Id, info.Size, info.CreatedSince);
+    public string Display => Format(info.Repository, info.Tag, info.Id, info.Size, info.CreatedSince, info.Containers);
 
-    private static string Format(string repo, string tag, string id, string size, string created) =>
-        $"{ListViewModelBase.Fit(repo, 30)} {ListViewModelBase.Fit(tag, 13)} {ListViewModelBase.Fit(id, 12)} " +
-        $"{ListViewModelBase.Fit(size, 7)} {ListViewModelBase.Fit(created, 11)}";
+    private static string Format(string repo, string tag, string id, string size, string created, string containers) =>
+        $"{ListViewModelBase.Fit(repo, 25)} {ListViewModelBase.Fit(tag, 13)} {ListViewModelBase.Fit(id, 12)} " +
+        $"{ListViewModelBase.Fit(size, 7)} {ListViewModelBase.Fit(created, 11)} {ListViewModelBase.Fit(containers, 4)}";
 }
 
 public sealed class ImagesViewModel : ListViewModelBase
@@ -40,8 +40,12 @@ public sealed class ImagesViewModel : ListViewModelBase
         this.client = client;
         RefreshCommand = new RelayCommand(_ => _ = RefreshAsync());
         PullCommand = new RelayCommand(_ => _ = PullAsync(), _ => !IsBusy);
-        RemoveCommand = new RelayCommand(_ => _ = RemoveAsync(), _ => !IsBusy && selected is not null);
+        RemoveCommand = new RelayCommand(_ => _ = RemoveAsync(force: false), _ => !IsBusy && selected is not null);
+        ForceRemoveCommand = new RelayCommand(_ => _ = RemoveAsync(force: true), _ => !IsBusy && selected is not null);
         InspectCommand = new RelayCommand(_ => ShowInspect(), _ => selected is not null);
+        RunCommand = new RelayCommand(_ => _ = RunAsync(), _ => !IsBusy);
+        TagCommand = new RelayCommand(_ => _ = TagAsync(), _ => !IsBusy && selected is not null);
+        PruneCommand = new RelayCommand(_ => _ = PruneAsync(), _ => !IsBusy);
     }
 
     public string Header => ImageRow.Header;
@@ -64,6 +68,14 @@ public sealed class ImagesViewModel : ListViewModelBase
     public RelayCommand RemoveCommand { get; }
 
     public RelayCommand InspectCommand { get; }
+
+    public RelayCommand ForceRemoveCommand { get; }
+
+    public RelayCommand RunCommand { get; }
+
+    public RelayCommand TagCommand { get; }
+
+    public RelayCommand PruneCommand { get; }
 
     protected override async Task<string> LoadAsync()
     {
@@ -88,9 +100,8 @@ public sealed class ImagesViewModel : ListViewModelBase
 
     protected override void RaiseCommandStates()
     {
-        PullCommand.RaiseCanExecuteChanged();
-        RemoveCommand.RaiseCanExecuteChanged();
-        InspectCommand.RaiseCanExecuteChanged();
+        foreach (var c in new[] { PullCommand, RemoveCommand, ForceRemoveCommand, InspectCommand, RunCommand, TagCommand, PruneCommand })
+            c.RaiseCanExecuteChanged();
     }
 
     private async Task PullAsync()
@@ -101,11 +112,85 @@ public sealed class ImagesViewModel : ListViewModelBase
         await RunActionAsync($"Pull {image}", () => client.PullAsync(image));
     }
 
-    private async Task RemoveAsync()
+    private async Task RemoveAsync(bool force)
     {
         var info = selected!.Info;
-        if (!await ConfirmAsync("Remove image", $"Remove image '{info.Reference}'?")) return;
-        await RunActionAsync($"Remove {info.Reference}", () => client.RemoveImageAsync(info.Reference, force: false));
+        var reference = info.Reference;
+        var question = force
+            ? $"Force-remove image '{reference}'?\nThis removes it even if containers use it."
+            : $"Remove image '{reference}'?";
+        if (!await ConfirmAsync(force ? "Force-remove image" : "Remove image", question)) return;
+
+        var inUse = false;
+        await RunActionAsync($"{(force ? "Force-remove" : "Remove")} {reference}", async () =>
+        {
+            try
+            {
+                await client.RemoveImageAsync(reference, force);
+            }
+            catch (WslcException ex) when (!force && ex.IsInUse)
+            {
+                inUse = true;
+                throw;
+            }
+        });
+        if (!inUse) return;
+        if (!await ConfirmAsync("Image in use", $"'{reference}' is used by a container.\nForce-remove it anyway?")) return;
+        await RunActionAsync($"Force-remove {reference}", () => client.RemoveImageAsync(reference, force: true));
+    }
+
+    private async Task RunAsync()
+    {
+        if (Ui is null) return;
+        var options = await Ui.ShowRunDialogAsync(new RunContainerViewModel(selected?.Info.Reference ?? ""));
+        if (options is null) return;
+
+        if (options.Detach)
+        {
+            var id = "";
+            if (await RunActionAsync($"Run {options.Image}", async () => id = await client.RunAsync(options)))
+                Status = $"Started {(id.Length > 12 ? id[..12] : id)} from {options.Image}";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var code = await Ui.RunInTerminalAsync(
+                $"wslc run -it {options.Image} (WslCon resumes when the container exits)",
+                () => client.RunInteractiveAsync(options));
+            await RefreshAsync(reportStatus: false);
+            Status = $"Run {options.Image} exited with code {code}";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Run {options.Image} failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task TagAsync()
+    {
+        var info = selected!.Info;
+        var target = Ui is null ? null : await Ui.PromptAsync("Tag image", $"New reference for {info.Reference} (name[:tag]):", info.Reference);
+        target = target?.Trim();
+        if (string.IsNullOrEmpty(target)) return;
+        if (target.Any(char.IsWhiteSpace) || target == info.Reference)
+        {
+            Status = $"Tag: invalid or unchanged reference '{target}'";
+            return;
+        }
+
+        await RunActionAsync($"Tag {info.Reference} as {target}", () => client.TagImageAsync(info.Reference, target));
+    }
+
+    private async Task PruneAsync()
+    {
+        if (!await ConfirmAsync("Prune images", "Remove all dangling (untagged) images?")) return;
+        await RunActionAsync("Prune images", () => client.PruneImagesAsync());
     }
 
     private void ShowInspect()

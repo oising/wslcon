@@ -1,4 +1,5 @@
 using WslCon.Services;
+using WslCon.ViewModels;
 
 namespace WslCon.Tests;
 
@@ -50,5 +51,56 @@ public class WslcClientParsingTests
     }
 
     [Fact]
+    public void ParsesStatsJson()
+    {
+        var stats = WslcClient.ParseStats("""
+            {"BlockIO":"16.4MB / 0B","CPUPerc":"0.50%","ID":"d8bf7ce26ab97f544f4d","MemPerc":"0.06%","MemUsage":"17.78MiB / 31.04GiB","Name":"probe","NetIO":"1.04kB / 0B","PIDs":1}
+            """);
+
+        var s = Assert.Single(stats);
+        Assert.Equal("0.50%", s.CpuPercent);
+        Assert.Equal("17.78MiB", s.MemUsed);
+        Assert.Equal("1", s.Pids);
+        Assert.True(s.Matches(new ContainerInfo("d8bf7ce26ab9", "probe", "", "", "running", "", "", "")));
+        Assert.False(s.Matches(new ContainerInfo("0123", "other", "", "", "running", "", "", "")));
+    }
+
+    [Fact]
     public void EmptyOutputMeansNoItems() => Assert.Empty(WslcClient.ParseContainers("\r\n"));
+
+    [Fact]
+    public void CommandLineSplitHonoursQuotes() =>
+        Assert.Equal(["sh", "-c", "echo 'hi there'", ""], CommandLine.Split("""  sh -c "echo 'hi there'" '' """));
+
+    [Theory]
+    [InlineData("80", true)]
+    [InlineData("8080:80", true)]
+    [InlineData("127.0.0.1:8080:80/udp", true)]
+    [InlineData("8000-8010:8000-8010", true)]
+    [InlineData("70000:80", false)]
+    [InlineData("80:http", false)]
+    public void ValidatesPortMappings(string mapping, bool valid) =>
+        Assert.Equal(valid, RunContainerViewModel.IsValidPort(mapping));
+
+    [Theory]
+    [InlineData("data:/data", true)]
+    [InlineData(@"C:\src:/src:ro", true)]
+    [InlineData("C:/src:/src", true)]
+    [InlineData("/data", false)]
+    [InlineData("data:/data:bogus", false)]
+    public void ValidatesVolumeMounts(string volume, bool valid) =>
+        Assert.Equal(valid, RunContainerViewModel.IsValidVolume(volume));
+
+    [Fact]
+    public void RunValidationRejectsMalformedEnvironmentAndKeepsTheFirstError()
+    {
+        var vm = new RunContainerViewModel("alpine") { Environment = "OK=1;=bad", Name = "ok" };
+
+        Assert.Null(vm.Validate());
+        Assert.Equal("Invalid environment variable '=bad' (use KEY=VALUE).", vm.Error);
+
+        vm.Environment = "OK=1";
+        Assert.Equal(["OK=1"], vm.Validate()!.Environment);
+        Assert.Equal("", vm.Error);
+    }
 }

@@ -1,5 +1,6 @@
 using Nexer.Ui;
 using Nexer.Ui.Controls;
+using WslCon.Hosting;
 using WslCon.Services;
 using WslCon.ViewModels;
 using WslCon.Views;
@@ -32,6 +33,9 @@ public partial class App : Application
     }
 
     public IWslcClient Client { get; }
+
+    /// <summary>Gives the terminal to interactive commands (shell, attached run); null when headless.</summary>
+    public ITerminalHandover? TerminalHandover { get; set; }
 
     /// <summary>Activates the containers window, creating it if needed.</summary>
     public ContainersWindow OpenContainers() =>

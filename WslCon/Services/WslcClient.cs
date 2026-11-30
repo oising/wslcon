@@ -14,6 +14,13 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         return ParseContainers(result.StandardOutput);
     }
 
+    public async Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default)
+    {
+        // wslc stats always prints a single snapshot (there is no streaming mode / --no-stream flag).
+        var result = await RunCheckedAsync(["stats", "--no-trunc", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return ParseStats(result.StandardOutput);
+    }
+
     public async Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default)
     {
         var result = await RunCheckedAsync(["images", "--format", "json"], cancellationToken).ConfigureAwait(false);
@@ -50,6 +57,41 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
 
     public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default) =>
         RunCheckedAsync(force ? ["rmi", "--force", image] : ["rmi", image], cancellationToken);
+
+    public async Task<string> RunAsync(ContainerRunOptions options, CancellationToken cancellationToken = default)
+    {
+        var result = await RunCheckedAsync([.. BuildRunArguments(options)], cancellationToken).ConfigureAwait(false);
+        return FirstNonEmpty(result.StandardOutput) ?? "";
+    }
+
+    public Task<int> RunInteractiveAsync(ContainerRunOptions options, CancellationToken cancellationToken = default) =>
+        RunAttachedAsync(BuildRunArguments(options with { Detach = false }, interactive: true), cancellationToken);
+
+    public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default) =>
+        RunAttachedAsync(["exec", "--interactive", "--tty", containerId, .. command], cancellationToken);
+
+    public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["tag", source, target], cancellationToken);
+
+    public Task PruneImagesAsync(CancellationToken cancellationToken = default) =>
+        RunCheckedAsync(["image", "prune", "--force"], cancellationToken);
+
+    /// <summary>The <c>wslc run</c> argument list for <paramref name="options"/>.</summary>
+    public static IReadOnlyList<string> BuildRunArguments(ContainerRunOptions options, bool interactive = false)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        List<string> args = ["run"];
+        if (options.Detach) args.Add("--detach");
+        else if (interactive) args.AddRange(["--interactive", "--tty"]);
+        if (options.Name.Length > 0) args.AddRange(["--name", options.Name]);
+        foreach (var port in options.Ports) args.AddRange(["--publish", port]);
+        foreach (var volume in options.Volumes) args.AddRange(["--volume", volume]);
+        foreach (var env in options.Environment) args.AddRange(["--env", env]);
+        if (options.Network.Length > 0) args.AddRange(["--network", options.Network]);
+        args.Add(options.Image);
+        args.AddRange(options.Command);
+        return args;
+    }
 
     public async Task<IReadOnlyList<NetworkInfo>> ListNetworksAsync(CancellationToken cancellationToken = default)
     {
@@ -93,7 +135,7 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
     public async Task<string> VersionJsonAsync(CancellationToken cancellationToken = default) =>
         (await RunCheckedAsync(["version", "--format", "json"], cancellationToken).ConfigureAwait(false)).StandardOutput;
 
-    public async Task<WslcResult> RunAsync(IEnumerable<string> arguments, CancellationToken cancellationToken = default)
+    public async Task<WslcResult> InvokeAsync(IEnumerable<string> arguments, CancellationToken cancellationToken = default)
     {
         var psi = new ProcessStartInfo(executable)
         {
@@ -105,13 +147,7 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        if (session is not null)
-        {
-            psi.ArgumentList.Add("--session");
-            psi.ArgumentList.Add(session);
-        }
-
-        foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+        AddArguments(psi, arguments);
 
         using var process = new Process { StartInfo = psi };
         var stdout = new StringBuilder();
@@ -156,9 +192,51 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         }
     }
 
+    /// <summary>
+    /// Runs wslc with the process's own console (no redirection) so it can drive an interactive TTY. The caller must
+    /// have released the terminal first (see <c>ITerminalHandover</c>).
+    /// </summary>
+    private async Task<int> RunAttachedAsync(IEnumerable<string> arguments, CancellationToken cancellationToken)
+    {
+        var psi = new ProcessStartInfo(executable) { UseShellExecute = false };
+        AddArguments(psi, arguments);
+        using var process = new Process { StartInfo = psi };
+        try
+        {
+            process.Start();
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new WslcException($"Cannot run '{executable}': {ex.Message}", -1);
+        }
+
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            throw;
+        }
+
+        return process.ExitCode;
+    }
+
+    private void AddArguments(ProcessStartInfo psi, IEnumerable<string> arguments)
+    {
+        if (session is not null)
+        {
+            psi.ArgumentList.Add("--session");
+            psi.ArgumentList.Add(session);
+        }
+
+        foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+    }
+
     private async Task<WslcResult> RunCheckedAsync(string[] arguments, CancellationToken cancellationToken)
     {
-        var result = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        var result = await InvokeAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             var message = FirstNonEmpty(result.StandardError, result.StandardOutput)
@@ -176,6 +254,11 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         ParseObjects(json, e => new ContainerInfo(
             Str(e, "ID"), Str(e, "Names"), Str(e, "Image"), Str(e, "Command").Trim('"'), Str(e, "State"),
             Str(e, "Status"), Str(e, "CreatedAt"), Str(e, "Ports")));
+
+    public static IReadOnlyList<ContainerStats> ParseStats(string json) =>
+        ParseObjects(json, e => new ContainerStats(
+            Str(e, "ID"), Str(e, "Name"), Str(e, "CPUPerc"), Str(e, "MemUsage"), Str(e, "MemPerc"),
+            Str(e, "NetIO"), Str(e, "BlockIO"), Str(e, "PIDs")));
 
     public static IReadOnlyList<ImageInfo> ParseImages(string json) =>
         ParseObjects(json, e => new ImageInfo(

@@ -7,7 +7,7 @@ internal sealed class FakeWslcClient : IWslcClient
 {
     public List<ContainerInfo> Containers { get; } =
     [
-        new("aaa111", "web", "nginx:latest", "nginx", "running", "Up 5 minutes", "", ""),
+        new("aaa111", "web", "nginx:latest", "nginx", "running", "Up 5 minutes", "", "127.0.0.1:8080->80/tcp"),
         new("bbb222", "db", "postgres:16", "postgres", "exited", "Exited (0) 1 hour ago", "", ""),
     ];
 
@@ -87,6 +87,19 @@ internal sealed class FakeWslcClient : IWslcClient
     public Task<IReadOnlyList<ContainerInfo>> ListContainersAsync(bool all, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ContainerInfo>>(all ? [.. Containers] : [.. Containers.Where(c => c.IsRunning)]);
 
+    public List<ContainerStats> Stats { get; } =
+    [
+        new("aaa111", "web", "1.25%", "17.78MiB / 31.04GiB", "0.06%", "1kB / 0B", "0B / 0B", "3"),
+    ];
+
+    /// <summary>When set, <see cref="StatsAsync"/> throws it (simulates an unsupported or failing <c>wslc stats</c>).</summary>
+    public Exception? StatsError { get; set; }
+
+    public Task<IReadOnlyList<ContainerStats>> StatsAsync(CancellationToken cancellationToken = default) =>
+        StatsError is { } error
+            ? Task.FromException<IReadOnlyList<ContainerStats>>(error)
+            : Task.FromResult<IReadOnlyList<ContainerStats>>([.. Stats]);
+
     public Task<IReadOnlyList<ImageInfo>> ListImagesAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ImageInfo>>([.. Images]);
 
@@ -120,8 +133,51 @@ internal sealed class FakeWslcClient : IWslcClient
 
     public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default)
     {
-        Calls.Add($"rmi {image}");
+        Calls.Add(force ? $"rmi --force {image}" : $"rmi {image}");
+        if (!force && RefuseInUseImages && Images.Any(i => i.Reference == image && i.Containers is not ("" or "0")))
+        {
+            throw new WslcException($"conflict: unable to delete {image} (must be forced) - image is being used by stopped container x", 1);
+        }
+
         Images.RemoveAll(i => i.Reference == image);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>When true, a non-forced rmi of an image with containers fails like wslc does.</summary>
+    public bool RefuseInUseImages { get; set; }
+
+    public Task<string> RunAsync(ContainerRunOptions options, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(string.Join(' ', WslcClient.BuildRunArguments(options)));
+        Containers.Add(new ContainerInfo("new1234567890abc", options.Name, options.Image, "", "running", "Up 1 second", "", ""));
+        return Task.FromResult("new1234567890abc");
+    }
+
+    public Task<int> RunInteractiveAsync(ContainerRunOptions options, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(string.Join(' ', WslcClient.BuildRunArguments(options with { Detach = false }, interactive: true)));
+        return Task.FromResult(0);
+    }
+
+    public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"exec -it {containerId} {string.Join(' ', command)}");
+        return Task.FromResult(0);
+    }
+
+    public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"tag {source} {target}");
+        var image = Images.First(i => i.Reference == source);
+        var colon = target.LastIndexOf(':');
+        Images.Add(image with { Repository = colon > 0 ? target[..colon] : target, Tag = colon > 0 ? target[(colon + 1)..] : "latest" });
+        return Task.CompletedTask;
+    }
+
+    public Task PruneImagesAsync(CancellationToken cancellationToken = default)
+    {
+        Calls.Add("image prune");
+        Images.RemoveAll(i => i.Repository == "<none>");
         return Task.CompletedTask;
     }
 
