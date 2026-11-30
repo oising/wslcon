@@ -133,8 +133,51 @@ internal sealed class FakeWslcClient : IWslcClient
 
     public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default)
     {
-        Calls.Add($"rmi {image}");
+        Calls.Add(force ? $"rmi --force {image}" : $"rmi {image}");
+        if (!force && RefuseInUseImages && Images.Any(i => i.Reference == image && i.Containers is not ("" or "0")))
+        {
+            throw new WslcException($"conflict: unable to delete {image} (must be forced) - image is being used by stopped container x", 1);
+        }
+
         Images.RemoveAll(i => i.Reference == image);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>When true, a non-forced rmi of an image with containers fails like wslc does.</summary>
+    public bool RefuseInUseImages { get; set; }
+
+    public Task<string> RunAsync(ContainerRunOptions options, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(string.Join(' ', WslcClient.BuildRunArguments(options)));
+        Containers.Add(new ContainerInfo("new1234567890abc", options.Name, options.Image, "", "running", "Up 1 second", "", ""));
+        return Task.FromResult("new1234567890abc");
+    }
+
+    public Task<int> RunInteractiveAsync(ContainerRunOptions options, CancellationToken cancellationToken = default)
+    {
+        Calls.Add(string.Join(' ', WslcClient.BuildRunArguments(options with { Detach = false }, interactive: true)));
+        return Task.FromResult(0);
+    }
+
+    public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"exec -it {containerId} {string.Join(' ', command)}");
+        return Task.FromResult(0);
+    }
+
+    public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"tag {source} {target}");
+        var image = Images.First(i => i.Reference == source);
+        var colon = target.LastIndexOf(':');
+        Images.Add(image with { Repository = colon > 0 ? target[..colon] : target, Tag = colon > 0 ? target[(colon + 1)..] : "latest" });
+        return Task.CompletedTask;
+    }
+
+    public Task PruneImagesAsync(CancellationToken cancellationToken = default)
+    {
+        Calls.Add("image prune");
+        Images.RemoveAll(i => i.Repository == "<none>");
         return Task.CompletedTask;
     }
 

@@ -1,4 +1,5 @@
 using WslCon;
+using WslCon.Hosting;
 using WslCon.Services;
 using WslCon.ViewModels;
 using WslCon.Views;
@@ -13,6 +14,7 @@ if (args.Contains("--smoke"))
     [
         () => new ContainersWindow(),
         () => new ImagesWindow(),
+        () => new RunContainerWindow(new RunContainerViewModel("alpine:latest")),
         () => new NetworksWindow(),
         () => new VolumesWindow(),
         () => new TextViewWindow(TextViewModel.SystemInfo(NullWslcClient.Instance)),
@@ -33,10 +35,10 @@ string? session = null;
 var sessionIndex = Array.IndexOf(args, "--session");
 if (sessionIndex >= 0 && sessionIndex + 1 < args.Length) session = args[sessionIndex + 1];
 
-ConsoleTerminalHost host;
+SuspendableTerminalHost host;
 try
 {
-    host = await ConsoleTerminalHost.StartAsync(new ConsoleTerminalHostOptions());
+    host = await SuspendableTerminalHost.StartAsync(new ConsoleTerminalHostOptions());
 }
 catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
 {
@@ -47,7 +49,7 @@ catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupport
 
 await using (host)
 {
-    var app = new App(new WslcClient(session: session));
+    var app = new App(new WslcClient(session: session)) { TerminalHandover = host };
     app.OpenContainers();
     await app.RunAsync(host);
 }

@@ -160,6 +160,7 @@ public sealed class ContainersViewModel : ListViewModelBase
         RemoveCommand = new RelayCommand(_ => _ = RemoveAsync(), _ => CanAct(running: null));
         LogsCommand = new RelayCommand(_ => ShowLogs(), _ => selected is not null);
         InspectCommand = new RelayCommand(_ => ShowInspect(), _ => selected is not null);
+        ShellCommand = new RelayCommand(_ => _ = ShellAsync(), _ => CanAct(running: true));
     }
 
     public string Header => columns.Header;
@@ -222,6 +223,9 @@ public sealed class ContainersViewModel : ListViewModelBase
 
     public RelayCommand InspectCommand { get; }
 
+    /// <summary>Opens an interactive shell (<c>wslc exec -it</c>) in the selected running container.</summary>
+    public RelayCommand ShellCommand { get; }
+
     protected override async Task<string> LoadAsync()
     {
         // Stats run alongside the listing and never fail it.
@@ -270,8 +274,39 @@ public sealed class ContainersViewModel : ListViewModelBase
 
     protected override void RaiseCommandStates()
     {
-        foreach (var c in new[] { StartCommand, StopCommand, RestartCommand, KillCommand, RemoveCommand, LogsCommand, InspectCommand })
+        foreach (var c in new[] { StartCommand, StopCommand, RestartCommand, KillCommand, RemoveCommand, LogsCommand, InspectCommand, ShellCommand })
             c.RaiseCanExecuteChanged();
+    }
+
+    private async Task ShellAsync()
+    {
+        if (Ui is null) return;
+        var info = selected!.Info;
+        var text = await Ui.PromptAsync($"Shell: {info.DisplayName}", "Command to run (e.g. sh, bash):", "sh");
+        if (text is null) return;
+        var command = CommandLine.Split(text);
+        if (command.Count == 0)
+        {
+            Status = "Shell: no command given";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var code = await Ui.RunInTerminalAsync(
+                $"wslc exec -it {info.DisplayName} {text.Trim()} (exit the shell to return to WslCon)",
+                () => client.ExecInteractiveAsync(info.Id, command));
+            Status = $"Shell in {info.DisplayName} exited with code {code}";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Shell in {info.DisplayName} failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private bool CanAct(bool? running) =>

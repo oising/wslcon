@@ -24,8 +24,12 @@
         AnchorLayout.Anchor="All" />
 
   <Button x:Name="PullButton" Text="&amp;Pull..." X="0" Y="15" Command="{Binding PullCommand}" AnchorLayout.Anchor="Left, Bottom" />
-  <Button x:Name="RemoveButton" Text="Re&amp;move" X="12" Y="15" Command="{Binding RemoveCommand}" AnchorLayout.Anchor="Left, Bottom" />
-  <Button x:Name="InspectButton" Text="&amp;Inspect" X="23" Y="15" Command="{Binding InspectCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="RunButton" Text="&amp;Run..." X="12" Y="15" Command="{Binding RunCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="TagButton" Text="&amp;Tag..." X="23" Y="15" Command="{Binding TagCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="InspectButton" Text="&amp;Inspect" X="34" Y="15" Command="{Binding InspectCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="RemoveButton" Text="Re&amp;move" X="0" Y="17" Command="{Binding RemoveCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="ForceRemoveButton" Text="For&amp;ce rm" X="12" Y="17" Command="{Binding ForceRemoveCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="PruneButton" Text="Pr&amp;une" X="25" Y="17" Command="{Binding PruneCommand}" AnchorLayout.Anchor="Left, Bottom" />
 
   <CheckBox x:Name="AutoRefreshBox" X="0" Y="19" Text="Aut&amp;o-refresh" Checked="{Binding AutoRefresh}" AnchorLayout.Anchor="Left, Bottom" />
   <Label x:Name="StatusLabel" X="0" Y="20" Width="78" Text="{Binding Status}" AnchorLayout.Anchor="Left, Right, Bottom" />

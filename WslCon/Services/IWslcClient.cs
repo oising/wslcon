@@ -28,6 +28,19 @@ public interface IWslcClient
 
     Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default);
 
+    /// <summary>Runs <c>wslc run</c> with captured output (use detached options); returns the container id.</summary>
+    Task<string> RunAsync(ContainerRunOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs <c>wslc run -it</c> attached to the process console; returns the exit code.</summary>
+    Task<int> RunInteractiveAsync(ContainerRunOptions options, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs <c>wslc exec -it</c> attached to the process console; returns the exit code.</summary>
+    Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default);
+
+    Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default);
+
+    /// <summary>Removes dangling images (<c>wslc image prune --force</c>).</summary>
+    Task PruneImagesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<NetworkInfo>> ListNetworksAsync(CancellationToken cancellationToken = default);
 
     Task CreateNetworkAsync(string name, CancellationToken cancellationToken = default);
@@ -85,6 +98,17 @@ public sealed class NullWslcClient : IWslcClient
     public Task PullAsync(string image, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task<string> RunAsync(ContainerRunOptions options, CancellationToken cancellationToken = default) => Task.FromResult("");
+
+    public Task<int> RunInteractiveAsync(ContainerRunOptions options, CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
+
+    public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task PruneImagesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
     public Task<IReadOnlyList<NetworkInfo>> ListNetworksAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<NetworkInfo>>([]);

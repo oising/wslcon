@@ -56,6 +56,28 @@ public sealed record ImageInfo(
         Repository is "" or "<none>" ? Id : Tag is "" or "<none>" ? Repository : $"{Repository}:{Tag}";
 }
 
+/// <summary>Arguments for <c>wslc run</c>; see <see cref="WslcClient.BuildRunArguments"/>.</summary>
+public sealed record ContainerRunOptions(string Image)
+{
+    public string Name { get; init; } = "";
+
+    /// <summary><c>--publish</c> values, e.g. <c>8080:80</c>.</summary>
+    public IReadOnlyList<string> Ports { get; init; } = [];
+
+    /// <summary><c>--volume</c> values, e.g. <c>data:/data</c>.</summary>
+    public IReadOnlyList<string> Volumes { get; init; } = [];
+
+    /// <summary><c>--env</c> values (<c>KEY=VALUE</c>).</summary>
+    public IReadOnlyList<string> Environment { get; init; } = [];
+
+    public string Network { get; init; } = "";
+
+    public bool Detach { get; init; } = true;
+
+    /// <summary>Optional command and arguments that replace the image's default command.</summary>
+    public IReadOnlyList<string> Command { get; init; } = [];
+}
+
 public sealed record NetworkInfo(
     string Id,
     string Name,
@@ -80,4 +102,49 @@ public sealed record WslcResult(int ExitCode, string StandardOutput, string Stan
 public sealed class WslcException(string message, int exitCode) : Exception(message)
 {
     public int ExitCode { get; } = exitCode;
+
+    /// <summary>True when wslc refused to remove an image because a container uses it.</summary>
+    public bool IsInUse =>
+        Message.Contains("must be forced", StringComparison.OrdinalIgnoreCase) ||
+        Message.Contains("being used", StringComparison.OrdinalIgnoreCase) ||
+        Message.Contains("in use", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>Splits a command line into arguments (whitespace-separated; single or double quotes group).</summary>
+public static class CommandLine
+{
+    public static IReadOnlyList<string> Split(string text)
+    {
+        var args = new List<string>();
+        var current = new System.Text.StringBuilder();
+        char quote = '\0';
+        var inArg = false;
+        foreach (var c in text)
+        {
+            if (quote != '\0')
+            {
+                if (c == quote) quote = '\0';
+                else current.Append(c);
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+                inArg = true;
+            }
+            else if (char.IsWhiteSpace(c))
+            {
+                if (inArg) args.Add(current.ToString());
+                current.Clear();
+                inArg = false;
+            }
+            else
+            {
+                current.Append(c);
+                inArg = true;
+            }
+        }
+
+        if (inArg) args.Add(current.ToString());
+        return args;
+    }
 }
