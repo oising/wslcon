@@ -16,5 +16,7 @@ dotnet run --project WslCon -- --smoke --dump    # headless render check
 dotnet test                                      # headless UI tests (fake wslc)
 ```
 
+<img width="1852" height="1077" alt="image" src="https://github.com/user-attachments/assets/4b1613a6-616f-4636-9ea1-2b173fabcc5d" />
+
 Keys: `F10` menu, `Ctrl+K` containers, `Ctrl+I` images, `Ctrl+N` networks, `Ctrl+U` volumes, `F6` next window, `Ctrl+W` close, `Alt+X` exit.
 In the containers list, `Enter` opens logs; in images, networks and volumes, `Enter` opens inspect.
