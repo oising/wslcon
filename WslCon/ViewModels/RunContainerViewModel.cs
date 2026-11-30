@@ -102,6 +102,8 @@ public sealed partial class RunContainerViewModel(string image) : ObservableObje
     {
         var match = PortPattern().Match(mapping);
         if (!match.Success) return false;
+        var prefix = mapping.Split(':')[0];
+        if (prefix.Contains('.') && prefix.Split('.').Any(octet => !byte.TryParse(octet, out _))) return false;
         return match.Groups["host"].Captures.Concat(match.Groups["ctr"].Captures)
             .All(c => int.TryParse(c.Value, out var port) && port is >= 1 and <= 65535);
     }
