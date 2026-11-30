@@ -113,6 +113,7 @@ public sealed partial class RunContainerViewModel(string image) : ObservableObje
         // A Windows drive letter ("C:\data") is part of the source, not the separator.
         var start = volume.Length > 2 && char.IsAsciiLetter(volume[0]) && volume[1] == ':' && volume[2] is '\\' or '/' ? 2 : 0;
         var separator = volume.IndexOf(":/", start, StringComparison.Ordinal);
+        if (separator < 0 && start == 2 && volume[2] == '/') separator = 1;
         if (separator <= 0) return false;
         var target = volume[(separator + 1)..];
         var options = target.IndexOf(':', StringComparison.Ordinal);
