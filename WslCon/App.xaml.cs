@@ -51,6 +51,23 @@ public partial class App : Application
 
     public TextViewWindow OpenSystemInfo() => AddWindow(new TextViewWindow(TextViewModel.SystemInfo(Client)));
 
+    /// <summary>The current colour theme.</summary>
+    public AppTheme CurrentTheme { get; private set; } = AppTheme.Classic;
+
+    /// <summary>Switches the colour theme and updates the View > Theme check marks.</summary>
+    public void SetTheme(AppTheme theme)
+    {
+        CurrentTheme = theme;
+        Theme = Themes.Create(theme);
+        ClassicThemeItem.Checked = theme == AppTheme.Classic;
+        LightThemeItem.Checked = theme == AppTheme.Light;
+        DarkThemeItem.Checked = theme == AppTheme.Dark;
+        Invalidate();
+    }
+
+    private void OnThemeClick(object? sender, EventArgs e) =>
+        SetTheme(sender == LightThemeItem ? AppTheme.Light : sender == DarkThemeItem ? AppTheme.Dark : AppTheme.Classic);
+
     protected override bool OnCommand(Command command)
     {
         ArgumentNullException.ThrowIfNull(command);

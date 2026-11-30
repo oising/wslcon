@@ -16,6 +16,39 @@ public class AppTests
     }
 
     [Fact]
+    public void ThemeMenuItemsAreMutuallyExclusive()
+    {
+        var (app, _, d) = Start();
+        var classicLabel = app.Theme.GetColor("tlabel");
+
+        d.Press("Alt+V");
+        d.Press("T");
+        d.Press("D");
+
+        Assert.Equal(AppTheme.Dark, app.CurrentTheme);
+        Assert.False(app.ClassicThemeItem.Checked);
+        Assert.False(app.LightThemeItem.Checked);
+        Assert.True(app.DarkThemeItem.Checked);
+        Assert.NotEqual(classicLabel, app.Theme.GetColor("tlabel"));
+
+        d.Press("Alt+V");
+        d.Press("T");
+        d.Press("D");
+
+        Assert.Equal(AppTheme.Dark, app.CurrentTheme);
+        Assert.True(app.DarkThemeItem.Checked);
+
+        d.Press("Alt+V");
+        d.Press("T");
+        d.Press("C");
+
+        Assert.Equal(AppTheme.Classic, app.CurrentTheme);
+        Assert.True(app.ClassicThemeItem.Checked);
+        Assert.False(app.DarkThemeItem.Checked);
+        Assert.Equal(classicLabel, app.Theme.GetColor("tlabel"));
+    }
+
+    [Fact]
     public void ContainersWindowListsContainersFromWslc()
     {
         var (_, _, d) = Start();

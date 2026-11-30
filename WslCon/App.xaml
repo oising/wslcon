@@ -14,6 +14,12 @@
       <MenuItem Text="&amp;Volumes" Shortcut="Ctrl+U" Command="ShowVolumes" />
       <MenuSeparator />
       <MenuItem Text="&amp;System info" Command="ShowSystemInfo" />
+      <MenuSeparator />
+      <SubMenu Text="&amp;Theme">
+        <MenuItem x:Name="ClassicThemeItem" Text="&amp;Classic" Checkable="True" Checked="True" Click="OnThemeClick" />
+        <MenuItem x:Name="LightThemeItem" Text="&amp;Light" Checkable="True" Click="OnThemeClick" />
+        <MenuItem x:Name="DarkThemeItem" Text="&amp;Dark" Checkable="True" Click="OnThemeClick" />
+      </SubMenu>
     </Menu>
     <Menu Title="&amp;Window">
       <MenuItem Text="&amp;Tile" Command="Tile" />
