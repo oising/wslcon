@@ -72,6 +72,30 @@ public class WslcClientParsingTests
     public void CommandLineSplitHonoursQuotes() =>
         Assert.Equal(["sh", "-c", "echo 'hi there'", ""], CommandLine.Split("""  sh -c "echo 'hi there'" '' """));
 
+    [Fact]
+    public void CommandLineSplitPreservesEscapedQuotesAndBackslashes()
+    {
+        var command = "sh -c \"printf '%s\\n' \\\"hello world\\\"\" \"C:\\Program Files\\app\"";
+        Assert.Equal(["sh", "-c", "printf '%s\\n' \"hello world\"", @"C:\Program Files\app"],
+            CommandLine.Split(command));
+    }
+
+    [Theory]
+    [InlineData("say \\\"hello\\\"", "say|\"hello\"")]
+    [InlineData("'it\\'s fine'", "it's fine")]
+    [InlineData("\"path\\\\\" end", "path\\\\|end")]
+    [InlineData("path\\\\\\\" end", "path\\\\\"|end")]
+    [InlineData("\"it\\'s fine\"", "it\\'s fine")]
+    public void CommandLineSplitHandlesBackslashesAroundQuotes(string command, string expected) =>
+        Assert.Equal(expected.Split('|'), CommandLine.Split(command));
+
+    [Fact]
+    public void RunOptionsPreserveEscapedQuotesInCommand()
+    {
+        var vm = new RunContainerViewModel("alpine") { Command = "sh -c \"echo \\\"hello world\\\"\"" };
+        Assert.Equal(["sh", "-c", "echo \"hello world\""], vm.Validate()!.Command);
+    }
+
     [Theory]
     [InlineData("80", true)]
     [InlineData("8080:80", true)]

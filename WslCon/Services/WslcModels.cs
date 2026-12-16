@@ -110,7 +110,7 @@ public sealed class WslcException(string message, int exitCode) : Exception(mess
         Message.Contains("in use", StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>Splits a command line into arguments (whitespace-separated; single or double quotes group).</summary>
+/// <summary>Splits arguments on whitespace; quotes group text and a backslash can escape a matching quote.</summary>
 public static class CommandLine
 {
     public static IReadOnlyList<string> Split(string text)
@@ -119,8 +119,29 @@ public static class CommandLine
         var current = new System.Text.StringBuilder();
         char quote = '\0';
         var inArg = false;
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            var c = text[i];
+            if (c == '\\')
+            {
+                var start = i;
+                while (i + 1 < text.Length && text[i + 1] == '\\') i++;
+                var count = i - start + 1;
+                if (i + 1 < text.Length && text[i + 1] is '"' or '\'' &&
+                    (quote == '\0' || quote == text[i + 1]) && count % 2 != 0)
+                {
+                    current.Append('\\', count - 1);
+                    current.Append(text[++i]);
+                }
+                else
+                {
+                    current.Append('\\', count);
+                }
+
+                inArg = true;
+                continue;
+            }
+
             if (quote != '\0')
             {
                 if (c == quote) quote = '\0';

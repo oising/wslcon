@@ -27,6 +27,9 @@ In the containers list, `Enter` opens logs; in images, networks and volumes, `En
 Containers: `Alt+S` start, `Alt+T` stop, `Alt+R` restart, `Alt+K` kill, `Alt+M` remove, `Alt+L` logs, `Alt+I` inspect, `Alt+E` shell.
 Images: `Alt+P` pull, `Alt+R` run, `Alt+T` tag, `Alt+I` inspect, `Alt+M` remove, `Alt+C` force remove, `Alt+U` prune.
 
+In shell and run commands, single or double quotes group arguments; use a backslash to include the matching quote
+literally. Other backslashes, such as those in Windows paths, are preserved.
+
 Shell and attached (non-detached) runs hand the terminal to `wslc`: the UI is suspended, the console is restored to
 normal mode, and WslCon redraws when the command exits (Nexer has no suspend API, so the console host is torn down and
 recreated around the child process; see `WslCon/Hosting/SuspendableTerminalHost.cs`).
