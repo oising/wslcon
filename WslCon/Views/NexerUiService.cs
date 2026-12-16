@@ -73,6 +73,13 @@ public sealed class NexerUiService(Window owner) : IUiService
         }
 
         var window = new TerminalWindow(session, title) { Width = width, Height = height };
+        void DisposeSessionOnExit(object? sender, EventArgs e) => session.Dispose();
+        app.Exiting += DisposeSessionOnExit;
+        window.Closed += (_, _) =>
+        {
+            app.Exiting -= DisposeSessionOnExit;
+            session.Dispose();
+        };
         window.Terminal.Exited += (_, code) =>
         {
             if (code == 0) window.Close();
