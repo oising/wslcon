@@ -46,11 +46,4 @@ API, so the console host is torn down and recreated around the child process; se
 
 ## Nexer.Terminal
 
-The embedded terminal is the `Nexer.Terminal` package from the [Nexer repo](https://github.com/oising/Nexer)
-(`src/Nexer.Terminal`; see its `docs/controls.md`). Until it is published to nuget.org, a locally packed copy lives in
-`packages/` and `nuget.config` maps `Nexer.Terminal` to that folder. To refresh it after changing Nexer:
-
-```powershell
-dotnet pack ..\nexer\src\Nexer.Terminal -c Release -o packages
-Remove-Item -Recurse "$env:USERPROFILE\.nuget\packages\nexer.terminal" # the global cache keeps the old copy otherwise
-```
+The embedded terminal uses [Nexer.Terminal](https://www.nuget.org/packages/Nexer.Terminal) from NuGet.

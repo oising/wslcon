@@ -485,6 +485,3 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
-
-# Locally packed Nexer.Terminal (see nuget.config)
-!packages/*.nupkg
