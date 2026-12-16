@@ -331,12 +331,14 @@ public sealed class ContainersViewModel : ListViewModelBase
             return;
         }
 
+        var opened = false;
         IsBusy = true;
         try
         {
             var embedded = await Ui.OpenTerminalAsync($"Shell: {info.DisplayName}", client.GetExecCommand(info.Id, command));
             if (embedded is not null)
             {
+                opened = true;
                 IsBusy = false;
                 Status = $"Opened {text.Trim()} in {info.DisplayName} (Shift+F10 for the menu)";
                 Status = $"Shell in {info.DisplayName} exited with code {await embedded}";
@@ -354,7 +356,7 @@ public sealed class ContainersViewModel : ListViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            if (!opened) IsBusy = false;
         }
     }
 

@@ -463,6 +463,33 @@ public class AppTests
         Assert.DoesNotContain(app.Windows, x => x is TerminalWindow);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void EmbeddedShellExitDoesNotClearAnotherContainersAction(int exitCode)
+    {
+        var (app, client, d) = Start();
+        var child = new FakeChild();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.StopPending = pending.Task;
+        app.TerminalSessionFactory = child.StartAsync;
+        var containers = (ContainersWindow)app.ActiveWindow!;
+        d.Press("Alt+E");
+        d.Press("Enter");
+        PumpUntil(d, () => app.ActiveWindow as TerminalWindow);
+
+        containers.ViewModel.StopCommand.Execute(null);
+        Assert.True(containers.ViewModel.IsBusy);
+        child.Exit(exitCode);
+        PumpUntil(d, () => containers.ViewModel.Status == $"Shell in web exited with code {exitCode}");
+
+        Assert.True(containers.ViewModel.IsBusy);
+        Assert.False(containers.ViewModel.StopCommand.CanExecute(null));
+        Assert.False(containers.ViewModel.ShellCommand.CanExecute(null));
+        pending.SetResult();
+        PumpUntil(d, () => !containers.ViewModel.IsBusy);
+    }
+
     [Fact]
     public void RunWithoutDetachKeepsAFailedEmbeddedTerminalOpen()
     {
@@ -482,6 +509,38 @@ public class AppTests
         PumpUntil(d, () => images.ViewModel.Status == "Run nginx:latest exited with code 3");
         Assert.Contains(terminal, app.Windows);
         Assert.Equal("Run: nginx:latest [exited 3]", terminal.Title);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public void EmbeddedRunExitDoesNotClearAnotherImagesAction(int exitCode)
+    {
+        var (app, client, d) = Start();
+        var child = new FakeChild();
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PullPending = pending.Task;
+        app.TerminalSessionFactory = child.StartAsync;
+        d.Press("Ctrl+I");
+        var images = Assert.IsType<ImagesWindow>(app.ActiveWindow);
+        d.Press("Alt+R");
+        d.Press("Alt+D");
+        d.Press("Alt+R");
+        PumpUntil(d, () => app.ActiveWindow as TerminalWindow);
+
+        app.OpenImages();
+        d.Press("Alt+P");
+        d.Type("alpine");
+        d.Press("Enter");
+        Assert.True(images.ViewModel.IsBusy);
+        child.Exit(exitCode);
+        PumpUntil(d, () => images.ViewModel.Status == $"Run nginx:latest exited with code {exitCode}");
+
+        Assert.True(images.ViewModel.IsBusy);
+        Assert.False(images.ViewModel.PullCommand.CanExecute(null));
+        Assert.False(images.ViewModel.RunCommand.CanExecute(null));
+        pending.SetResult();
+        PumpUntil(d, () => !images.ViewModel.IsBusy);
     }
 
     [Fact]

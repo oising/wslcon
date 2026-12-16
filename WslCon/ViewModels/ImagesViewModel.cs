@@ -153,12 +153,14 @@ public sealed class ImagesViewModel : ListViewModelBase
             return;
         }
 
+        var opened = false;
         IsBusy = true;
         try
         {
             var embedded = await Ui.OpenTerminalAsync($"Run: {options.Image}", client.GetRunCommand(options));
             if (embedded is not null)
             {
+                opened = true;
                 IsBusy = false;
                 Status = $"Running {options.Image} (Shift+F10 for the menu)";
                 var exitCode = await embedded;
@@ -179,7 +181,7 @@ public sealed class ImagesViewModel : ListViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            if (!opened) IsBusy = false;
         }
     }
 
