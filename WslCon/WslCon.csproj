@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <PackageReference Include="Nexer.Ui" Version="1.0.0-preview.1" />
+    <!-- Embedded terminal windows for shell / attached run (packages\, see nuget.config). -->
+    <PackageReference Include="Nexer.Terminal" Version="1.0.0-preview.1" />
     <!-- Build-time XAML compiler + code-behind generator (development dependency). -->
     <PackageReference Include="Nexer.Xaml" Version="1.0.0-preview.1" />
     <!-- Only for the headless smoke switch in Program.cs. -->
@@ -20,4 +22,5 @@
     <!-- x:Name fields are internal. -->
     <InternalsVisibleTo Include="WslCon.Tests" />
   </ItemGroup>
+
 </Project>

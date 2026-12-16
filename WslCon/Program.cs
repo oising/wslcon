@@ -4,6 +4,7 @@ using WslCon.Services;
 using WslCon.ViewModels;
 using WslCon.Views;
 using Nexer.Hosting;
+using Nexer.Terminal;
 using Nexer.Ui;
 using Nexer.Ui.Testing;
 
@@ -18,6 +19,7 @@ if (args.Contains("--smoke"))
         () => new NetworksWindow(),
         () => new VolumesWindow(),
         () => new TextViewWindow(TextViewModel.SystemInfo(NullWslcClient.Instance)),
+        () => new TerminalWindow(),
     ];
     foreach (var create in windows)
     {
@@ -49,7 +51,11 @@ catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupport
 
 await using (host)
 {
-    var app = new App(new WslcClient(session: session)) { TerminalHandover = host };
+    var app = new App(new WslcClient(session: session))
+    {
+        TerminalHandover = host,
+        TerminalSessionFactory = info => TerminalSession.StartAsync(info),
+    };
     app.OpenContainers();
     await app.RunAsync(host);
 }

@@ -156,6 +156,17 @@ public sealed class ImagesViewModel : ListViewModelBase
         IsBusy = true;
         try
         {
+            var embedded = await Ui.OpenTerminalAsync($"Run: {options.Image}", client.GetRunCommand(options));
+            if (embedded is not null)
+            {
+                IsBusy = false;
+                Status = $"Running {options.Image} (Shift+F10 for the menu)";
+                var exitCode = await embedded;
+                await RefreshAsync(reportStatus: false);
+                Status = $"Run {options.Image} exited with code {exitCode}";
+                return;
+            }
+
             var code = await Ui.RunInTerminalAsync(
                 $"wslc run -it {options.Image} (WslCon resumes when the container exits)",
                 () => client.RunInteractiveAsync(options));

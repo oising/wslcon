@@ -50,6 +50,12 @@ public interface IUiService
 
     /// <summary>Hands the terminal to an interactive process and restores the UI afterwards; returns its exit code.</summary>
     Task<int> RunInTerminalAsync(string banner, Func<Task<int>> action);
+
+    /// <summary>
+    /// Runs a command in an embedded terminal window. Returns a task for the process exit code, or null when no
+    /// pseudo-terminal is available (callers then fall back to <see cref="RunInTerminalAsync"/>).
+    /// </summary>
+    Task<Task<int>?> OpenTerminalAsync(string title, InteractiveCommand command);
 }
 
 /// <summary>Shared state for list screens: status text, busy flag and auto-refresh.</summary>

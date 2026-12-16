@@ -165,6 +165,20 @@ internal sealed class FakeWslcClient : IWslcClient
         return Task.FromResult(0);
     }
 
+    public Task<int> AttachInteractiveAsync(string containerId, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"attach {containerId}");
+        return Task.FromResult(0);
+    }
+
+    public InteractiveCommand GetExecCommand(string containerId, IReadOnlyList<string> command) =>
+        new("wslc", WslcClient.BuildExecArguments(containerId, command));
+
+    public InteractiveCommand GetAttachCommand(string containerId) => new("wslc", ["attach", containerId]);
+
+    public InteractiveCommand GetRunCommand(ContainerRunOptions options) =>
+        new("wslc", WslcClient.BuildRunArguments(options with { Detach = false }, interactive: true));
+
     public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default)
     {
         Calls.Add($"tag {source} {target}");
