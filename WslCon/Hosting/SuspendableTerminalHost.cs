@@ -119,11 +119,22 @@ public sealed class SuspendableTerminalHost : ITerminalHost, ITerminalHandover
     {
         var host = await ConsoleTerminalHost.StartAsync(options).ConfigureAwait(false);
         TerminalSize previous;
+        bool shuttingDown;
         lock (gate)
         {
+            shuttingDown = Volatile.Read(ref disposed) != 0;
             previous = size;
-            inner = host;
-            size = host.Size;
+            if (!shuttingDown)
+            {
+                inner = host;
+                size = host.Size;
+            }
+        }
+
+        if (shuttingDown)
+        {
+            await host.DisposeAsync().ConfigureAwait(false);
+            return;
         }
 
         _ = PumpAsync(host);
