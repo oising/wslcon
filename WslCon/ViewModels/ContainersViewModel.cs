@@ -161,6 +161,7 @@ public sealed class ContainersViewModel : ListViewModelBase
         LogsCommand = new RelayCommand(_ => ShowLogs(), _ => selected is not null);
         InspectCommand = new RelayCommand(_ => ShowInspect(), _ => selected is not null);
         ShellCommand = new RelayCommand(_ => _ = ShellAsync(), _ => CanAct(running: true));
+        AttachCommand = new RelayCommand(_ => _ = AttachAsync(), _ => CanAct(running: true));
     }
 
     public string Header => columns.Header;
@@ -226,6 +227,9 @@ public sealed class ContainersViewModel : ListViewModelBase
     /// <summary>Opens an interactive shell (<c>wslc exec -it</c>) in the selected running container.</summary>
     public RelayCommand ShellCommand { get; }
 
+    /// <summary>Attaches to the selected running container's main process.</summary>
+    public RelayCommand AttachCommand { get; }
+
     protected override async Task<string> LoadAsync()
     {
         // Stats run alongside the listing and never fail it.
@@ -274,8 +278,44 @@ public sealed class ContainersViewModel : ListViewModelBase
 
     protected override void RaiseCommandStates()
     {
-        foreach (var c in new[] { StartCommand, StopCommand, RestartCommand, KillCommand, RemoveCommand, LogsCommand, InspectCommand, ShellCommand })
+        foreach (var c in new[] { StartCommand, StopCommand, RestartCommand, KillCommand, RemoveCommand, LogsCommand, InspectCommand, ShellCommand, AttachCommand })
             c.RaiseCanExecuteChanged();
+    }
+
+    private async Task AttachAsync()
+    {
+        if (Ui is null) return;
+        var info = selected!.Info;
+        var opened = false;
+        IsBusy = true;
+        try
+        {
+            var embedded = await Ui.OpenTerminalAsync($"Attach: {info.DisplayName}", client.GetAttachCommand(info.Id));
+            int code;
+            if (embedded is not null)
+            {
+                opened = true;
+                IsBusy = false;
+                Status = $"Attached to {info.DisplayName} (Shift+F10 for the menu)";
+                code = await embedded;
+            }
+            else
+            {
+                code = await Ui.RunInTerminalAsync(
+                    $"wslc attach {info.DisplayName} (detach or exit to return to WslCon)",
+                    () => client.AttachInteractiveAsync(info.Id));
+            }
+
+            Status = $"Attach to {info.DisplayName} exited with code {code}";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Attach to {info.DisplayName} failed: {ex.Message}";
+        }
+        finally
+        {
+            if (!opened) IsBusy = false;
+        }
     }
 
     private async Task ShellAsync()
@@ -291,9 +331,20 @@ public sealed class ContainersViewModel : ListViewModelBase
             return;
         }
 
+        var opened = false;
         IsBusy = true;
         try
         {
+            var embedded = await Ui.OpenTerminalAsync($"Shell: {info.DisplayName}", client.GetExecCommand(info.Id, command));
+            if (embedded is not null)
+            {
+                opened = true;
+                IsBusy = false;
+                Status = $"Opened {text.Trim()} in {info.DisplayName} (Shift+F10 for the menu)";
+                Status = $"Shell in {info.DisplayName} exited with code {await embedded}";
+                return;
+            }
+
             var code = await Ui.RunInTerminalAsync(
                 $"wslc exec -it {info.DisplayName} {text.Trim()} (exit the shell to return to WslCon)",
                 () => client.ExecInteractiveAsync(info.Id, command));
@@ -305,7 +356,7 @@ public sealed class ContainersViewModel : ListViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            if (!opened) IsBusy = false;
         }
     }
 

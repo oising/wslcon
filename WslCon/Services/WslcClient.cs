@@ -68,7 +68,23 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
         RunAttachedAsync(BuildRunArguments(options with { Detach = false }, interactive: true), cancellationToken);
 
     public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default) =>
-        RunAttachedAsync(["exec", "--interactive", "--tty", containerId, .. command], cancellationToken);
+        RunAttachedAsync(BuildExecArguments(containerId, command), cancellationToken);
+
+    public Task<int> AttachInteractiveAsync(string containerId, CancellationToken cancellationToken = default) =>
+        RunAttachedAsync(["attach", containerId], cancellationToken);
+
+    public InteractiveCommand GetExecCommand(string containerId, IReadOnlyList<string> command) =>
+        new(executable, WithSession(BuildExecArguments(containerId, command)));
+
+    public InteractiveCommand GetAttachCommand(string containerId) =>
+        new(executable, WithSession(["attach", containerId]));
+
+    public InteractiveCommand GetRunCommand(ContainerRunOptions options) =>
+        new(executable, WithSession(BuildRunArguments(options with { Detach = false }, interactive: true)));
+
+    /// <summary>The <c>wslc exec -it</c> argument list.</summary>
+    public static IReadOnlyList<string> BuildExecArguments(string containerId, IReadOnlyList<string> command) =>
+        ["exec", "--interactive", "--tty", containerId, .. command];
 
     public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default) =>
         RunCheckedAsync(["tag", source, target], cancellationToken);
@@ -225,14 +241,11 @@ public sealed class WslcClient(string executable = "wslc", string? session = nul
 
     private void AddArguments(ProcessStartInfo psi, IEnumerable<string> arguments)
     {
-        if (session is not null)
-        {
-            psi.ArgumentList.Add("--session");
-            psi.ArgumentList.Add(session);
-        }
-
-        foreach (var argument in arguments) psi.ArgumentList.Add(argument);
+        foreach (var argument in WithSession(arguments)) psi.ArgumentList.Add(argument);
     }
+
+    private IReadOnlyList<string> WithSession(IEnumerable<string> arguments) =>
+        session is null ? [.. arguments] : ["--session", session, .. arguments];
 
     private async Task<WslcResult> RunCheckedAsync(string[] arguments, CancellationToken cancellationToken)
     {

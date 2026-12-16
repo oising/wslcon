@@ -1,5 +1,11 @@
 namespace WslCon.Services;
 
+/// <summary>An executable and its arguments, ready to start on a pseudo-terminal.</summary>
+public sealed record InteractiveCommand(string Executable, IReadOnlyList<string> Arguments)
+{
+    public override string ToString() => string.Join(' ', [Executable, .. Arguments]);
+}
+
 /// <summary>Operations the UI needs from the wslc container CLI.</summary>
 public interface IWslcClient
 {
@@ -36,6 +42,18 @@ public interface IWslcClient
 
     /// <summary>Runs <c>wslc exec -it</c> attached to the process console; returns the exit code.</summary>
     Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs <c>wslc attach</c> attached to the process console; returns the exit code.</summary>
+    Task<int> AttachInteractiveAsync(string containerId, CancellationToken cancellationToken = default);
+
+    /// <summary>The <c>wslc exec -it</c> command line, for running on a pseudo-terminal.</summary>
+    InteractiveCommand GetExecCommand(string containerId, IReadOnlyList<string> command);
+
+    /// <summary>The <c>wslc attach</c> command line, for running on a pseudo-terminal.</summary>
+    InteractiveCommand GetAttachCommand(string containerId);
+
+    /// <summary>The <c>wslc run -it</c> command line, for running on a pseudo-terminal.</summary>
+    InteractiveCommand GetRunCommand(ContainerRunOptions options);
 
     Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default);
 
@@ -105,6 +123,16 @@ public sealed class NullWslcClient : IWslcClient
 
     public Task<int> ExecInteractiveAsync(string containerId, IReadOnlyList<string> command, CancellationToken cancellationToken = default) =>
         Task.FromResult(0);
+
+    public Task<int> AttachInteractiveAsync(string containerId, CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    public InteractiveCommand GetExecCommand(string containerId, IReadOnlyList<string> command) =>
+        new("wslc", WslcClient.BuildExecArguments(containerId, command));
+
+    public InteractiveCommand GetAttachCommand(string containerId) => new("wslc", ["attach", containerId]);
+
+    public InteractiveCommand GetRunCommand(ContainerRunOptions options) =>
+        new("wslc", WslcClient.BuildRunArguments(options with { Detach = false }, interactive: true));
 
     public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default) => Task.CompletedTask;
 

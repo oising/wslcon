@@ -19,6 +19,10 @@ internal sealed class FakeWslcClient : IWslcClient
 
     public List<string> Calls { get; } = [];
 
+    public Task? StopPending { get; set; }
+
+    public Task? PullPending { get; set; }
+
     public List<string> LogLines { get; } = ["hello", "world"];
 
     public List<NetworkInfo> Networks { get; } =
@@ -105,7 +109,11 @@ internal sealed class FakeWslcClient : IWslcClient
 
     public Task StartAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "start", "running");
 
-    public Task StopAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "stop", "exited");
+    public async Task StopAsync(string containerId, CancellationToken cancellationToken = default)
+    {
+        if (StopPending is { } pending) await pending;
+        await SetState(containerId, "stop", "exited");
+    }
 
     public Task RestartAsync(string containerId, CancellationToken cancellationToken = default) => SetState(containerId, "restart", "running");
 
@@ -124,11 +132,11 @@ internal sealed class FakeWslcClient : IWslcClient
     public Task<string> InspectAsync(string objectId, CancellationToken cancellationToken = default) =>
         Task.FromResult($$$"""[{"Id":"{{{objectId}}}","State":{"Status":"running"}}]""");
 
-    public Task PullAsync(string image, CancellationToken cancellationToken = default)
+    public async Task PullAsync(string image, CancellationToken cancellationToken = default)
     {
         Calls.Add($"pull {image}");
+        if (PullPending is { } pending) await pending;
         Images.Add(new ImageInfo("img3", image.Split(':')[0], "latest", "5MB", "now", "0"));
-        return Task.CompletedTask;
     }
 
     public Task RemoveImageAsync(string image, bool force, CancellationToken cancellationToken = default)
@@ -164,6 +172,20 @@ internal sealed class FakeWslcClient : IWslcClient
         Calls.Add($"exec -it {containerId} {string.Join(' ', command)}");
         return Task.FromResult(0);
     }
+
+    public Task<int> AttachInteractiveAsync(string containerId, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"attach {containerId}");
+        return Task.FromResult(0);
+    }
+
+    public InteractiveCommand GetExecCommand(string containerId, IReadOnlyList<string> command) =>
+        new("wslc", WslcClient.BuildExecArguments(containerId, command));
+
+    public InteractiveCommand GetAttachCommand(string containerId) => new("wslc", ["attach", containerId]);
+
+    public InteractiveCommand GetRunCommand(ContainerRunOptions options) =>
+        new("wslc", WslcClient.BuildRunArguments(options with { Detach = false }, interactive: true));
 
     public Task TagImageAsync(string source, string target, CancellationToken cancellationToken = default)
     {

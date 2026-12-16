@@ -1,3 +1,5 @@
+using Nexer.Terminal;
+using Nexer.Terminal.Pty;
 using Nexer.Ui;
 using Nexer.Ui.Controls;
 using WslCon.Hosting;
@@ -36,6 +38,12 @@ public partial class App : Application
 
     /// <summary>Gives the terminal to interactive commands (shell, attached run); null when headless.</summary>
     public ITerminalHandover? TerminalHandover { get; set; }
+
+    /// <summary>
+    /// Starts interactive commands on a pseudo-terminal shown in an embedded terminal window; null when headless.
+    /// When unset or when it throws, <see cref="TerminalHandover"/> is used instead.
+    /// </summary>
+    public Func<PtyStartInfo, Task<TerminalSession>>? TerminalSessionFactory { get; set; }
 
     /// <summary>Activates the containers window, creating it if needed.</summary>
     public ContainersWindow OpenContainers() =>

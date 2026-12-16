@@ -1,3 +1,5 @@
+using Nexer.Terminal;
+using Nexer.Terminal.Pty;
 using Nexer.Ui;
 using Nexer.Ui.Controls;
 using WslCon.Services;
@@ -44,5 +46,46 @@ public sealed class NexerUiService(Window owner) : IUiService
         {
             app.Invalidate();
         }
+    }
+
+    public async Task<Task<int>?> OpenTerminalAsync(string title, InteractiveCommand command)
+    {
+        var app = App;
+        if ((app as WslCon.App)?.TerminalSessionFactory is not { } factory) return null;
+
+        // Fill the desktop between the menu bar and the status bar, up to a comfortable width.
+        int width = Math.Clamp(app.ScreenWidth, 20, 122);
+        int height = Math.Max(8, app.ScreenHeight - 2);
+        TerminalSession session;
+        try
+        {
+            session = await factory(new PtyStartInfo
+            {
+                Command = command.Executable,
+                Arguments = command.Arguments,
+                Columns = width - 2,
+                Rows = height - 2,
+            });
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        var window = new TerminalWindow(session, title) { Width = width, Height = height };
+        void DisposeSessionOnExit(object? sender, EventArgs e) => session.Dispose();
+        app.Exiting += DisposeSessionOnExit;
+        window.Closed += (_, _) =>
+        {
+            app.Exiting -= DisposeSessionOnExit;
+            session.Dispose();
+        };
+        window.Terminal.Exited += (_, code) =>
+        {
+            if (code == 0) window.Close();
+        };
+        app.Windows.Add(window);
+        if (session.HasExited && session.ExitCode == 0) window.Close();
+        return session.Completion;
     }
 }

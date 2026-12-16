@@ -32,6 +32,8 @@
   <Button x:Name="InspectButton" Text="&amp;Inspect" X="54" Y="15" Command="{Binding InspectCommand}" AnchorLayout.Anchor="Left, Bottom" />
   <Button x:Name="ShellButton" Text="Sh&amp;ell" X="65" Y="15" Command="{Binding ShellCommand}" AnchorLayout.Anchor="Left, Bottom" />
 
+  <Button x:Name="AttachButton" Text="Atta&amp;ch" X="0" Y="17" Command="{Binding AttachCommand}" AnchorLayout.Anchor="Left, Bottom" />
+
   <CheckBox x:Name="AutoRefreshBox" X="0" Y="19" Text="Aut&amp;o-refresh" Checked="{Binding AutoRefresh}" AnchorLayout.Anchor="Left, Bottom" />
   <CheckBox x:Name="ShowAllBox" X="20" Y="19" Text="&amp;All containers" Checked="{Binding ShowAll}" AnchorLayout.Anchor="Left, Bottom" />
   <Label x:Name="StatusLabel" X="0" Y="20" Width="78" Text="{Binding Status}" AnchorLayout.Anchor="Left, Right, Bottom" />
