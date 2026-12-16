@@ -78,6 +78,7 @@ public sealed class NexerUiService(Window owner) : IUiService
             if (code == 0) window.Close();
         };
         app.Windows.Add(window);
+        if (session.HasExited && session.ExitCode == 0) window.Close();
         return session.Completion;
     }
 }
