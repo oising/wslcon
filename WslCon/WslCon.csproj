@@ -9,13 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Nexer.Ui" Version="1.0.0-preview.1" />
-    <!-- Embedded terminal windows for shell / attached run (packages\, see nuget.config). -->
-    <PackageReference Include="Nexer.Terminal" Version="1.0.0-preview.1" />
+    <PackageReference Include="Nexer.Ui" Version="1.0.0-preview.2" />
+    <PackageReference Include="Nexer.Terminal" Version="1.0.0-preview.2" />
     <!-- Build-time XAML compiler + code-behind generator (development dependency). -->
-    <PackageReference Include="Nexer.Xaml" Version="1.0.0-preview.1" />
+    <PackageReference Include="Nexer.Xaml" Version="1.0.0-preview.2" />
     <!-- Only for the headless smoke switch in Program.cs. -->
-    <PackageReference Include="Nexer.Ui.Testing" Version="1.0.0-preview.1" />
+    <PackageReference Include="Nexer.Ui.Testing" Version="1.0.0-preview.2" />
   </ItemGroup>
 
   <ItemGroup>
