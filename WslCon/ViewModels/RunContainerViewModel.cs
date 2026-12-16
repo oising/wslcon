@@ -104,8 +104,11 @@ public sealed partial class RunContainerViewModel(string image) : ObservableObje
         if (!match.Success) return false;
         var prefix = mapping.Split(':')[0];
         if (prefix.Contains('.') && prefix.Split('.').Any(octet => !byte.TryParse(octet, out _))) return false;
-        return match.Groups["host"].Captures.Concat(match.Groups["ctr"].Captures)
-            .All(c => int.TryParse(c.Value, out var port) && port is >= 1 and <= 65535);
+        var ranges = new[] { match.Groups["host"].Captures, match.Groups["ctr"].Captures }
+            .Select(captures => captures.Select(c =>
+                int.TryParse(c.Value, out var port) ? port : 0).ToArray());
+        return ranges.All(range => range.All(port => port is >= 1 and <= 65535) &&
+            (range.Length < 2 || range[0] <= range[1]));
     }
 
     internal static bool IsValidVolume(string volume)
