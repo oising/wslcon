@@ -1,0 +1,30 @@
+<Window xmlns="https://nexer.dev/ui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:WslCon.ViewModels"
+        x:Class="WslCon.Views.RunContainerWindow"
+        x:DataType="vm:RunContainerViewModel"
+        Title="Run container" Width="66" Height="19" Centered="True" Modal="True">
+  <Label X="0" Y="0" Text="Image:" />
+  <Field x:Name="ImageField" X="13" Y="0" Width="51" Text="{Binding Image}" Submitted="OnRun" />
+  <Label X="0" Y="1" Text="Name:" />
+  <Field x:Name="NameField" X="13" Y="1" Width="51" Text="{Binding Name}" Submitted="OnRun" />
+  <Label X="0" Y="2" Text="Ports:" />
+  <Field x:Name="PortsField" X="13" Y="2" Width="51" Text="{Binding Ports}" Submitted="OnRun" />
+  <Label X="0" Y="3" Text="Volumes:" />
+  <Field x:Name="VolumesField" X="13" Y="3" Width="51" Text="{Binding Volumes}" Submitted="OnRun" />
+  <Label X="0" Y="4" Text="Environment:" />
+  <Field x:Name="EnvironmentField" X="13" Y="4" Width="51" Text="{Binding Environment}" Submitted="OnRun" />
+  <Label X="0" Y="5" Text="Network:" />
+  <Field x:Name="NetworkField" X="13" Y="5" Width="51" Text="{Binding Network}" Submitted="OnRun" />
+  <Label X="0" Y="6" Text="Command:" />
+  <Field x:Name="CommandField" X="13" Y="6" Width="51" Text="{Binding Command}" Submitted="OnRun" />
+
+  <CheckBox x:Name="DetachBox" X="13" Y="8" Text="&amp;Detached (unchecked: attach this terminal, -it)" Checked="{Binding Detach}" />
+
+  <Label X="0" Y="10" Text="Ports: [ip:]host:container[/udp], separated by spaces or ;" />
+  <Label X="0" Y="11" Text="Volumes: source:/path[:ro];...   Environment: KEY=VALUE;..." />
+  <Label x:Name="ErrorLabel" X="0" Y="13" Width="64" Text="{Binding Error}" ColorKey="tlabel.highlighted" />
+
+  <Button x:Name="RunButton" Text="&amp;Run" X="19" Y="15" Click="OnRun" />
+  <Button x:Name="CancelButton" Text="&amp;Cancel" X="33" Y="15" Click="OnCancel" />
+</Window>

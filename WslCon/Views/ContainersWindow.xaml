@@ -16,8 +16,8 @@
     </StatusBar>
   </Window.StatusBar>
 
-  <Label x:Name="HeaderLabel" X="0" Y="0" Text="{Binding Header}" ColorKey="tlabel.highlighted"
-         AnchorLayout.Anchor="Left, Top" />
+  <Label x:Name="HeaderLabel" X="0" Y="0" Width="78" Text="{Binding Header}" ColorKey="tlabel.highlighted"
+         AnchorLayout.Anchor="Left, Right, Top" />
   <List x:Name="ContainerList" X="0" Y="1" Width="78" Height="14"
         ItemsSource="{Binding Containers}" DisplayMemberBinding="{Binding Display}"
         SelectedItem="{Binding Selected}" ItemActivated="OnItemActivated"
@@ -30,6 +30,7 @@
   <Button x:Name="RemoveButton" Text="Re&amp;move" X="36" Y="15" Command="{Binding RemoveCommand}" AnchorLayout.Anchor="Left, Bottom" />
   <Button x:Name="LogsButton" Text="&amp;Logs" X="46" Y="15" Command="{Binding LogsCommand}" AnchorLayout.Anchor="Left, Bottom" />
   <Button x:Name="InspectButton" Text="&amp;Inspect" X="54" Y="15" Command="{Binding InspectCommand}" AnchorLayout.Anchor="Left, Bottom" />
+  <Button x:Name="ShellButton" Text="Sh&amp;ell" X="65" Y="15" Command="{Binding ShellCommand}" AnchorLayout.Anchor="Left, Bottom" />
 
   <CheckBox x:Name="AutoRefreshBox" X="0" Y="19" Text="Aut&amp;o-refresh" Checked="{Binding AutoRefresh}" AnchorLayout.Anchor="Left, Bottom" />
   <CheckBox x:Name="ShowAllBox" X="20" Y="19" Text="&amp;All containers" Checked="{Binding ShowAll}" AnchorLayout.Anchor="Left, Bottom" />

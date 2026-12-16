@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Windows.Input;
+using WslCon.Services;
 
 namespace WslCon.ViewModels;
 
@@ -43,6 +44,12 @@ public interface IUiService
     Task<string?> PromptAsync(string title, string label, string initialValue);
 
     void ShowText(TextViewModel viewModel);
+
+    /// <summary>Shows the run-container dialog; returns the validated options or null when cancelled.</summary>
+    Task<ContainerRunOptions?> ShowRunDialogAsync(RunContainerViewModel viewModel);
+
+    /// <summary>Hands the terminal to an interactive process and restores the UI afterwards; returns its exit code.</summary>
+    Task<int> RunInTerminalAsync(string banner, Func<Task<int>> action);
 }
 
 /// <summary>Shared state for list screens: status text, busy flag and auto-refresh.</summary>
@@ -99,7 +106,8 @@ public abstract class ListViewModelBase : ObservableObject
 
     protected abstract void RaiseCommandStates();
 
-    protected async Task RunActionAsync(string description, Func<Task> action)
+    /// <summary>Runs <paramref name="action"/> with busy/status handling; returns false if it failed.</summary>
+    protected async Task<bool> RunActionAsync(string description, Func<Task> action)
     {
         IsBusy = true;
         Status = description + "...";
@@ -112,12 +120,13 @@ public abstract class ListViewModelBase : ObservableObject
             Status = $"{description} failed: {ex.Message}";
             IsBusy = false;
             await RefreshAsync(reportStatus: false);
-            return;
+            return false;
         }
 
         IsBusy = false;
         await RefreshAsync(reportStatus: false);
         Status = $"{description}: done";
+        return true;
     }
 
     protected Task<bool> ConfirmAsync(string title, string message) =>

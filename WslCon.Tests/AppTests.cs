@@ -1,5 +1,6 @@
 using Nexer.Ui.Controls;
 using Nexer.Ui.Testing;
+using WslCon.Hosting;
 using WslCon.Services;
 using WslCon.Views;
 
@@ -282,5 +283,161 @@ public class AppTests
         d.Press("Ctrl+R");
 
         Assert.Single(w.ViewModel.Containers);
+    }
+
+    [Fact]
+    public void RunDialogIsPrefilledWithTheSelectedImageAndRunsDetached()
+    {
+        var (app, client, d) = Start();
+        d.Press("Ctrl+I");
+
+        d.Press("Alt+R");
+        var dialog = Assert.IsType<RunContainerWindow>(app.ActiveWindow);
+        Assert.Equal("nginx:latest", dialog.ViewModel.Image);
+        d.Press("Tab");
+        d.Type("web2");
+        d.Press("Tab");
+        d.Type("8080:80 127.0.0.1:443:443/tcp");
+        d.Press("Tab");
+        d.Type(@"C:\site:/usr/share/nginx/html:ro; data:/data");
+        d.Press("Tab");
+        d.Type("A=1;B=two words");
+        d.Press("Tab");
+        d.Type("appnet");
+        d.Press("Tab");
+        d.Type("nginx -g 'daemon off;'");
+        d.Press("Alt+R");
+
+        var images = Assert.IsType<ImagesWindow>(app.ActiveWindow);
+        Assert.Equal(
+            [@"run --detach --name web2 --publish 8080:80 --publish 127.0.0.1:443:443/tcp --volume C:\site:/usr/share/nginx/html:ro " +
+             "--volume data:/data --env A=1 --env B=two words --network appnet nginx:latest nginx -g daemon off;"],
+            client.Calls);
+        Assert.Equal("Started new123456789 from nginx:latest", images.ViewModel.Status);
+    }
+
+    [Fact]
+    public void RunDialogShowsValidationErrorsAndStaysOpen()
+    {
+        var (app, client, d) = Start();
+        d.Press("Ctrl+I");
+        d.Press("Alt+R");
+        d.Press("Tab");
+        d.Press("Tab");
+        d.Type("80:abc");
+
+        d.Press("Alt+R");
+
+        Assert.IsType<RunContainerWindow>(app.ActiveWindow);
+        Assert.Contains("Invalid port mapping '80:abc'", d.Text(), StringComparison.Ordinal);
+        d.Press("Alt+C");
+        Assert.IsType<ImagesWindow>(app.ActiveWindow);
+        Assert.Empty(client.Calls);
+    }
+
+    [Fact]
+    public void RunWithoutDetachHandsTheTerminalToWslcRun()
+    {
+        var (app, client, d) = Start();
+        var handover = new RecordingHandover();
+        app.TerminalHandover = handover;
+        d.Press("Ctrl+I");
+        d.Press("Alt+R");
+
+        d.Press("Alt+D");
+        d.Press("Alt+R");
+
+        Assert.Equal(["run --interactive --tty nginx:latest"], client.Calls);
+        Assert.Single(handover.Banners);
+        var w = Assert.IsType<ImagesWindow>(app.ActiveWindow);
+        Assert.Equal("Run nginx:latest exited with code 0", w.ViewModel.Status);
+    }
+
+    [Fact]
+    public void ShellExecsIntoRunningContainersThroughTheTerminalHandover()
+    {
+        var (app, client, d) = Start();
+        var handover = new RecordingHandover();
+        app.TerminalHandover = handover;
+        var w = (ContainersWindow)app.ActiveWindow!;
+        Assert.True(w.ShellButton.IsEffectivelyEnabled);
+
+        d.Press("Alt+E");
+        Assert.IsType<InputBox>(app.ActiveWindow);
+        d.Press("Enter");                                      // accept the default "sh"
+
+        Assert.Equal(["exec -it aaa111 sh"], client.Calls);
+        Assert.Contains("wslc exec -it web sh", Assert.Single(handover.Banners), StringComparison.Ordinal);
+        Assert.Equal("Shell in web exited with code 0", w.ViewModel.Status);
+
+        w.ContainerList.SelectedIndex = 1;                     // db is stopped
+        d.Pump();
+        Assert.False(w.ShellButton.IsEffectivelyEnabled);
+    }
+
+    [Fact]
+    public void ShellWithoutARealTerminalReportsAnError()
+    {
+        var (app, client, d) = Start();
+
+        d.Press("Alt+E");
+        d.Press("Enter");
+
+        var w = Assert.IsType<ContainersWindow>(app.ActiveWindow);
+        Assert.Empty(client.Calls);
+        Assert.StartsWith("Shell in web failed:", w.ViewModel.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RemovingAnImageInUseOffersToForceRemove()
+    {
+        var (app, client, d) = Start();
+        client.RefuseInUseImages = true;
+        d.Press("Ctrl+I");
+        var w = Assert.IsType<ImagesWindow>(app.ActiveWindow);
+
+        d.Press("Alt+M");
+        d.Press("Y");
+        Assert.IsType<MessageBox>(app.ActiveWindow);
+        Assert.Contains("is used by a container", d.Text(), StringComparison.Ordinal);
+        d.Press("Y");
+
+        Assert.Equal(["rmi nginx:latest", "rmi --force nginx:latest"], client.Calls);
+        Assert.Single(w.ViewModel.Images);
+    }
+
+    [Fact]
+    public void ImagesWindowShowsContainerCountsTagsAndPrunes()
+    {
+        var (app, client, d) = Start();
+        client.Images.Add(new ImageInfo("img9", "<none>", "<none>", "1MB", "1 day ago", "0"));
+        d.Press("Ctrl+I");
+        var w = Assert.IsType<ImagesWindow>(app.ActiveWindow);
+        Assert.EndsWith("CTRS", w.ViewModel.Header, StringComparison.Ordinal);
+        Assert.EndsWith(" 1   ", w.ViewModel.Images[0].Display, StringComparison.Ordinal);
+
+        d.Press("Alt+T");
+        Assert.IsType<InputBox>(app.ActiveWindow);
+        d.Press("End");
+        d.Type("-v2");
+        d.Press("Enter");
+        Assert.Equal(["tag nginx:latest nginx:latest-v2"], client.Calls);
+        Assert.Equal(4, w.ViewModel.Images.Count);
+
+        d.Press("Alt+U");
+        d.Press("Y");
+        Assert.Equal("image prune", client.Calls[^1]);
+        Assert.Equal(3, w.ViewModel.Images.Count);
+    }
+
+    private sealed class RecordingHandover : ITerminalHandover
+    {
+        public List<string> Banners { get; } = [];
+
+        public Task<int> RunAsync(string banner, Func<Task<int>> action)
+        {
+            Banners.Add(banner);
+            return action();
+        }
     }
 }
